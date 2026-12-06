@@ -58,7 +58,10 @@ def verify_authoring_cookie_token(
     expected = build_authoring_cookie_token(configured_secret)
     if not expected:
         return False
-    return hmac.compare_digest(provided_token.strip(), expected)
+    return hmac.compare_digest(
+        provided_token.strip().encode("utf-8"),
+        expected.encode("utf-8"),
+    )
 
 
 def verify_authoring_secret(
