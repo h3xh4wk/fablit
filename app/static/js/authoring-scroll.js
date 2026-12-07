@@ -1,65 +1,159 @@
-/* Restore the authoring candidate's reading position after an action.
+/* Keep the author's working position across authoring actions.
  *
- * Candidate actions can be handled by HTMX or by a full-page form submission.
- * Remember the candidate identity and scroll offset, then restore only when the
- * response still belongs to that candidate.
+ * Candidate actions and guide-editor actions can be handled by HTMX or by a
+ * plain full-page form submission. Remember the page identity and scroll
+ * offset, then restore only when the response still belongs to that page.
+ *
+ * The guide editor additionally receives `data-editor-focus` from the server
+ * (the section or publication controls the action touched, derived from the
+ * route rather than submitted by the client). Focus moves there without
+ * changing the restored scroll, and the target is only revealed when it falls
+ * outside the viewport. This is not a generic scroll-restoration script
+ * (UX-003 §6, F-01).
  */
 (() => {
   "use strict";
 
-  const storageKey = "fablit-authoring-candidate-scroll";
+  const candidateKey = "fablit-authoring-candidate-scroll";
+  const guideKey = "fablit-authoring-guide-scroll";
+
   const candidateId = (path) =>
     path.match(/^\/authoring\/candidates\/([^/]+)(?:\/.*)?\/?$/)?.[1] ?? null;
 
-  function rememberPosition() {
-    const id = candidateId(window.location.pathname);
-    if (!id) return;
+  /* The guide editor and its action URLs, never its preview or the list.
+   * Boosted saves keep the editor URL, but a JavaScript-free submission lands
+   * on the action URL and should restore the same working position. */
+  const guideEditorId = (path) => {
+    const match = path.match(
+      /^\/authoring\/guides\/([0-9a-fA-F-]{36})(\/.*)?\/?$/,
+    );
+    if (!match) return null;
+    if ((match[2] || "").startsWith("/preview")) return null;
+    return match[1];
+  };
+
+  function remember(key, payload) {
     try {
-      window.sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({ candidateId: id, scrollY: window.scrollY }),
-      );
+      window.sessionStorage.setItem(key, JSON.stringify(payload));
     } catch (_error) {
       // Scroll restoration is a convenience; blocked storage must not break actions.
     }
   }
 
-  function restorePosition() {
-    const id = candidateId(window.location.pathname);
-    if (!id) return;
+  function take(key) {
     try {
-      const raw = window.sessionStorage.getItem(storageKey);
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-      if (saved.candidateId !== id || !Number.isFinite(saved.scrollY)) {
-        window.sessionStorage.removeItem(storageKey);
-        return;
-      }
-      window.sessionStorage.removeItem(storageKey);
-      window.requestAnimationFrame(() => {
-        window.scrollTo({ top: saved.scrollY, left: 0, behavior: "auto" });
-      });
+      const raw = window.sessionStorage.getItem(key);
+      if (raw === null) return null;
+      window.sessionStorage.removeItem(key);
+      return JSON.parse(raw);
     } catch (_error) {
       // Ignore malformed or unavailable session storage.
+      return null;
     }
   }
 
-  document.addEventListener("submit", (event) => {
-    if (event.target instanceof HTMLFormElement &&
-        event.target.action.includes("/authoring/candidates/")) {
-      rememberPosition();
+  function scrollToSaved(saved, identity, field) {
+    if (!saved || !Number.isFinite(saved.scrollY)) return;
+    if (identity && saved[field] !== identity) return;
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: saved.scrollY, left: 0, behavior: "auto" });
+    });
+  }
+
+  function rememberCandidatePosition() {
+    const id = candidateId(window.location.pathname);
+    if (!id) return;
+    remember(candidateKey, { candidateId: id, scrollY: window.scrollY });
+  }
+
+  function restoreCandidatePosition() {
+    const id = candidateId(window.location.pathname);
+    if (!id) return;
+    scrollToSaved(take(candidateKey), id, "candidateId");
+  }
+
+  function rememberGuidePosition() {
+    const id = guideEditorId(window.location.pathname);
+    if (!id) return;
+    remember(guideKey, { guideId: id, scrollY: window.scrollY });
+  }
+
+  function focusTarget(element) {
+    if (!(element instanceof HTMLElement)) return;
+    const native =
+      "a[href], button, input, select, textarea, summary, [tabindex]";
+    const addedTabIndex = !element.matches(native);
+    if (addedTabIndex) element.setAttribute("tabindex", "-1");
+    element.addEventListener(
+      "blur",
+      () => {
+        if (addedTabIndex && element.getAttribute("tabindex") === "-1") {
+          element.removeAttribute("tabindex");
+        }
+      },
+      { once: true },
+    );
+    try {
+      element.focus({ preventScroll: true });
+    } catch (_error) {
+      element.focus();
     }
-  }, true);
+  }
+
+  function revealTarget(element) {
+    const box = element.getBoundingClientRect();
+    const height = window.innerHeight || document.documentElement.clientHeight;
+    if (box.bottom < 0 || box.top > height) {
+      try {
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } catch (_error) {
+        element.scrollIntoView();
+      }
+    }
+  }
+
+  function restoreGuidePosition() {
+    const id = guideEditorId(window.location.pathname);
+    if (!id) return;
+
+    scrollToSaved(take(guideKey), id, "guideId");
+
+    const root = document.querySelector("[data-editor-focus]");
+    const targetId = root ? root.getAttribute("data-editor-focus") : "";
+    const target = targetId ? document.getElementById(targetId) : null;
+    if (!target) return;
+
+    window.requestAnimationFrame(() => {
+      focusTarget(target);
+      revealTarget(target);
+    });
+  }
+
+  function restoreAll() {
+    restoreCandidatePosition();
+    restoreGuidePosition();
+  }
+
+  document.addEventListener(
+    "submit",
+    (event) => {
+      if (!(event.target instanceof HTMLFormElement)) return;
+      rememberCandidatePosition();
+      rememberGuidePosition();
+    },
+    true,
+  );
 
   document.addEventListener("htmx:beforeRequest", (event) => {
     const source = event.detail && event.detail.elt;
-    if (source && (source.closest("form[action*='/authoring/candidates/']") ||
-        source.matches("form[action*='/authoring/candidates/']"))) {
-      rememberPosition();
+    if (source instanceof Element) {
+      // Guide-editor HTMX requests swap one fragment; they must not record a
+      // page position that a later full-page load would restore.
+      rememberCandidatePosition();
     }
   });
 
-  document.addEventListener("htmx:afterSettle", restorePosition);
-  window.addEventListener("pageshow", restorePosition);
-  document.addEventListener("DOMContentLoaded", restorePosition);
+  document.addEventListener("htmx:afterSettle", restoreAll);
+  window.addEventListener("pageshow", restoreAll);
+  document.addEventListener("DOMContentLoaded", restoreAll);
 })();

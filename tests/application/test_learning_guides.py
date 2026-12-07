@@ -603,3 +603,26 @@ def test_seeding_pilot_guides_is_idempotent_and_publishable() -> None:
     # Seeding a second time does not duplicate or overwrite existing guides.
     assert seed_pilot_guides(repository) == ()
     assert len(repository.list_guides()) == 5
+
+
+def test_guide_slug_is_readable_and_stable_across_title_edits() -> None:
+    guide = _guide()
+
+    assert guide.slug == "finding-stories-in-everyday-surroundings"
+
+    renamed = save_guide_details(
+        guide,
+        title="Finding Stories in Everyday Surroundings",
+        summary="A guided way into observation.",
+        practice_area="Observation",
+        intended_learner_context="",
+        associated_practice_ids=(PRACTICE_ID,),
+    )
+
+    # A shared or indexed URL keeps working after an editorial rename.
+    assert renamed.slug == guide.slug
+
+
+def test_guide_slug_rejects_unsafe_text() -> None:
+    with pytest.raises(InvalidLearningGuideError):
+        _guide(slug="Not A Slug")
