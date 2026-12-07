@@ -427,6 +427,79 @@ def test_published_guide_opens_from_its_practice_and_returns(
     assert "learning_guide_returned_to_practice" in messages
 
 
+def test_guide_section_links_target_focusable_section_headings() -> None:
+    client, app = _client()
+    guide_id, _, _ = _prepare(client, app)
+    assert _publish(client, guide_id).status_code == 200
+    slug = _slug(app, guide_id)
+
+    page = client.get(f"/guides/{slug}")
+
+    assert page.status_code == 200
+    section_ids = re.findall(r'href="#section-([0-9a-f-]+)"', page.text)
+    assert section_ids == _section_ids(page.text)
+    for section_id in section_ids:
+        # The link destination exists and its heading can receive reading
+        # focus, so a jump does not leave keyboard focus in the outline.
+        assert f'id="section-{section_id}"' in page.text
+        focusable_heading = re.search(
+            rf'<h2[^>]*id="section-heading-{section_id}"[^>]*tabindex="-1"',
+            page.text,
+        )
+        assert focusable_heading is not None
+    assert '<script src="/static/js/guide-reading.js" defer></script>' in page.text
+
+
+def test_guide_without_an_associated_practice_offers_a_working_exit() -> None:
+    client, app = _client()
+    guide_id = _new_guide(client)
+    saved = client.post(
+        f"/authoring/guides/{guide_id}/details",
+        headers=HTML_HEADERS,
+        data={"title": TITLE, "summary": SUMMARY, "practice_area": PRACTICE_AREA},
+    )
+    assert saved.status_code == 200
+    _add_section(client, guide_id)
+    # No practice is associated, so publication warns rather than blocks.
+    assert _publish(client, guide_id).status_code == 200
+    slug = _slug(app, guide_id)
+
+    page = client.get(f"/guides/{slug}")
+
+    assert page.status_code == 200
+    assert "/return-to-practice" not in page.text
+    # A guide opened on its own ends at a page that exists, not a dead end.
+    assert '<a href="/">All activities</a>' in page.text
+    assert client.get("/").status_code == 200
+
+
+def test_return_path_is_explicit_and_leaves_the_practice_ready() -> None:
+    client, app = _client()
+    guide_id, practice_id, _ = _prepare(client, app)
+    assert _publish(client, guide_id).status_code == 200
+    slug = _slug(app, guide_id)
+    return_href = f"/guides/{slug}/return-to-practice?practice_id={practice_id}"
+
+    page = client.get(f"/guides/{slug}?practice_id={practice_id}")
+
+    assert page.status_code == 200
+    # Both the top navigation and the closing action name the same practice.
+    assert page.text.count(return_href) == 2
+    # Reading is optional: there is no competing exit to the activity list.
+    assert "All activities" not in page.text
+
+    returned = client.get(return_href, follow_redirects=False)
+    assert returned.status_code == 303
+    assert returned.headers["location"] == f"/activities/{practice_id}"
+
+    # The learner lands back on a usable practice with the guide still
+    # optional and offered in the same place.
+    practice_page = client.get(returned.headers["location"])
+    assert practice_page.status_code == 200
+    assert "Explore a Learning Guide" in practice_page.text
+    assert "It is entirely optional" in practice_page.text
+
+
 def test_draft_and_archived_guides_are_not_learner_visible() -> None:
     client, app = _client()
     guide_id, practice_id, _ = _prepare(client, app)

@@ -687,23 +687,29 @@ a field does not apply rather than omitted.
   questions, possibilities, figures with captions/credits, reflection blockquote),
   footer return action.
 - **States:** Published reader; preview banner when authoring; no loading/validation/
-  empty state. A guide with no sections renders only the header/footer. Preview may
-  show a return link even when the guide is not published (F-02).
+  empty state. A guide with no sections renders only the header/footer. *(Resolved in
+  Slice 8 / #215 and Slice 6 / #213: an unpublished preview offers the editor and
+  never `/return-to-practice`, and a published guide with no associated practice
+  offers a working exit to the activity list instead of no exit at all.)*
 - **Responsive:** Reading column; split layout for `guide-section--split` at ≥48rem;
   figures fluid and lazy-loaded; TOC links wrap; quote sections use display type.
 - **Accessibility:** TOC nav is labelled and uses an ordered list; section headings are
   h2 with a stage line; images have alt text and source/creator credits; external
-  credits open in a new tab with rel; anchor IDs are on sections. The TOC anchor
-  scroll does not move focus to the section heading; this is a reading-position
-  concern, not a broken link.
+  credits open in a new tab with rel; anchor IDs are on sections. *(Resolved in Slice
+  6 / #213: `app/static/js/guide-reading.js` moves reading focus to the destination
+  section heading, which carries `tabindex="-1"`, so keyboard and screen-reader users
+  continue from the section rather than from the outline. It leaves scrolling to the
+  browser and only handles same-page section links.)*
 - **Scroll and focus:** Hash-only TOC links are not boosted (HTMX's boost rule
-  excludes `href="#..."`), so native fragment scrolling applies. There is no sticky
-  header, but there is also no `scroll-margin-top` on guide sections; a future sticky
-  header would obscure anchor headings. Return-to-practice is a boosted GET that
-  redirects to the practice page; it starts at the practice top and does not preserve
-  any prior scroll position.
-- **Findings:** F-02 (preview return link can 404 for a draft), F-20 (focus after
-  boosted return), optional TOC focus/`scroll-margin` polish.
+  excludes `href="#..."`), so native fragment scrolling applies, followed by the
+  reading-focus handoff. There is no sticky header, so guide sections deliberately
+  carry no `scroll-margin-top` — offset compensation should only return with a sticky
+  element (SPEC-046 §5.1). Return-to-practice is a boosted GET that redirects to the
+  practice page; it starts at the practice top and does not preserve any prior scroll
+  position.
+- **Findings:** F-02 (preview return link can 404 for a draft — resolved), F-20 (focus
+  after boosted return — resolved in Slice 1), TOC focus/`scroll-margin` polish
+  (resolved: focus handoff added, `scroll-margin-top` intentionally not added).
 
 ### 4.16 Authoring login — `GET` and `POST /authoring/login`
 
@@ -958,7 +964,7 @@ scroll/focus issues come before cosmetic polish.
 | ID | Finding | Class | Priority | Affected surfaces |
 | --- | --- | --- | --- | --- |
 | F-01 | Guide editor saves, reorders, removes, and image changes are full-page POSTs with no scroll restoration; the author returns to the top of a long editor. *(Resolved in Slice 8 / #215: `authoring-scroll.js` restores the guide-editor position and focuses the server-named working section; saves keep the editor URL.)* | Resolved (#215) | P1 | `/authoring/guides/{id}` |
-| F-02 | Guide preview renders "Return to the practice" for associated practices, but the return route 404s for an unpublished guide. *(Preview side resolved in Slice 8 / #215: unpublished previews offer the editor instead; the reader-side return path is Slice 6 / #213.)* | Resolved (#215) | P1 | `/authoring/guides/{id}/preview`, `/guides/{id}/return-to-practice` |
+| F-02 | Guide preview renders "Return to the practice" for associated practices, but the return route 404s for an unpublished guide. *(Resolved in Slice 8 / #215 and Slice 6 / #213: unpublished previews offer the editor instead; the reader offers "Return to the practice" only when a published practice is in context, and a guide opened on its own offers a working exit.)* | Resolved (#215, #213) | P1 | `/authoring/guides/{id}/preview`, `/guides/{id}/return-to-practice` |
 | F-03 | Successful in-place practice feedback removes the focused submit button and does not move focus to the feedback heading/status. | UR (accessibility) | P1 | `/activities/{id}` + `/activities/{id}/submit` |
 | F-04 | Successful submission replaces the response form inside `#submission-area` with the feedback partial. Because this is a targeted, non-boosted HTMX request, the browser retains the existing scroll position, which may leave the beginning of the feedback outside the viewport. | UR | P1 | `/activities/{id}/submit` |
 | F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. | UR | P2 | `/activities/{id}/submit` |
@@ -1096,7 +1102,7 @@ validation, and verify filter navigation. Acceptance: saving a response shows th
 confirmation and the saved story together; a failed save keeps the learner at the same
 card with the draft intact.
 
-### Slice 6 — Learning Guide reading and return
+### Slice 6 — Learning Guide reading and return (Implemented in #213)
 
 **Covers:** F-02 (with Slice 8), TOC focus/scroll observations.
 **SPEC-046:** §4.6, §6.2, §7.6.
@@ -1104,6 +1110,16 @@ card with the draft intact.
 path explicit; ensure the guide remains optional and does not disturb in-progress
 practice. Acceptance: a learner can move between sections and back to the practice
 without losing context; anchor destinations are not obscured by future sticky UI.
+
+**Implemented:** section links keep native fragment scrolling and then move reading
+focus to the focusable section heading (`h2[tabindex="-1"]`) via the shared
+`app/static/js/guide-reading.js`, including on load with a hash and on `hashchange`.
+No `scroll-margin-top` was introduced because no sticky element exists. The reader now
+always offers one explicit exit: "Return to the practice" when a practice is in
+context, otherwise "All activities" in both the top navigation and the footer, with
+the editor link kept in preview. Web tests cover the anchors, focusable headings, the
+no-practice exit, and the return handoff; an opt-in Playwright test verifies the jump
+at 390px and 1280px.
 
 ### Slice 7 — Authoring workspace and candidate review
 
@@ -1193,8 +1209,8 @@ classification to RD where a defect is confirmed.
 | S7 | From the middle of a long Pulse feed, select a category filter. | Feed starts at top; active filter is announced; back returns to the previous scroll position. | UR | Scroll, click a filter chip, record scroll/focus; press Back. |
 | S8 | Save a story response successfully. | Confirmation is visible and the saved story is brought into view; draft composer is closed/cleared consistently. | UR (F-06) | Save; record URL fragment, scroll, saved-story bounding box, active element. |
 | S9 | Submit an empty/over-limit story response. | Error visible in the same card, composer remains open, draft preserved, card stays in view. | UR (F-07) | Submit invalid text; record card position, open state, scroll. |
-| S10 | Open a guide, use each TOC link, and use Back. | Section heading is at the top (not under a sticky element), hash updates, focus is usable; Back restores reading position. | UR (TOC focus) | Click each TOC link; record `scrollY`, hash, active element; press Back. |
-| S11 | Open a guide from a practice and return. | Practice page returns at the top; any in-progress draft is still available; the guide does not complete or skip practice. | UR (F-20) | Start practice, open guide, return; record URL, scroll, draft state. |
+| S10 | Open a guide, use each TOC link, and use Back. | Section heading is at the top (not under a sticky element), hash updates, focus is usable; Back restores reading position. | Resolved (#213) | Click each TOC link; record `scrollY`, hash, active element; press Back. Automated at 390×640 and 1280×800 in `tests/e2e/test_guide_reading.py`: the destination heading is focused and inside the viewport, and the hash is set. |
+| S11 | Open a guide from a practice and return. | Practice page returns at the top; any in-progress draft is still available; the guide does not complete or skip practice. | Resolved (#213) | Start practice, open guide, return; record URL, scroll, draft state. Web tests cover the explicit return handoff (`303` to `/activities/{id}`) and the no-practice exit. |
 | S12 | Save a guide section that is far down the editor. | The same section remains in view; focus lands on the saved section or its status; no top jump. | UR (F-01) | Scroll to section 3, edit body, Save; record scroll, active element, status visibility. |
 | S13 | Move a guide section up/down and remove a section. | The affected section/neighbour stays in view; confirmation is required for remove; status is announced. | UR (F-01/F-14) | Act on a middle section; record scroll/focus and confirmation. |
 | S14 | Search images for a section. | Candidates replace only the target region; search button keeps focus; no page jump. | UR | Search; record scroll, focus, candidates region. |
