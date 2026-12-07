@@ -8,6 +8,7 @@ in Chromium. Skipped unless ``RUN_BROWSER_TESTS=1`` is set.
 from __future__ import annotations
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -351,5 +352,54 @@ def test_authoring_navigation_aria_current_and_brief_draft_focus() -> None:
             expect(outcome_banner).to_be_focused()
             caution_panel = page.locator(".validation-panel--caution[role='status']")
             expect(caution_panel).to_be_visible()
+        finally:
+            browser.close()
+
+
+def test_guide_editor_keeps_the_section_and_preview_returns_to_the_editor() -> None:
+    """SPEC-046 Slice 8 / #215: guide editor context and preview return path."""
+    with _running_server() as base_url, sync_playwright() as playwright:
+        browser: Browser = playwright.chromium.launch(**_launch_options())
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 640})
+            page.goto(f"{base_url}/authoring/login")
+            page.get_by_label("Authoring Secret").fill(AUTHORING_SECRET)
+            page.get_by_role("button", name="Access Authoring Workspace").click()
+            page.get_by_role("navigation", name="Authoring navigation").get_by_role(
+                "link", name="Learning Guides"
+            ).click()
+            page.get_by_role("button", name="Load initial pilot guides").click()
+            page.locator(".queue__link").first.click()
+
+            section = page.locator(".guide-authoring__section").last
+            section.scroll_into_view_if_needed()
+            section_id = section.get_attribute("id")
+            assert section_id and section_id.startswith("section-")
+            before = page.evaluate("() => window.scrollY")
+            assert before > 0
+
+            section.get_by_role("button", name="Save section").click()
+
+            # Allow the boosted swap to settle before checking focus.
+            page.wait_for_timeout(500)
+            saved_section = page.locator(f"#{section_id}")
+            expect(saved_section).to_be_visible()
+            expect(saved_section).to_be_focused()
+            expect(page.locator("body")).to_contain_text("Section saved.")
+            # The save leaves the author on the editor, not the POST action URL.
+            expect(page).to_have_url(re.compile(r"/authoring/guides/[0-9a-f-]+$"))
+            after = page.evaluate("() => window.scrollY")
+            assert after > 0
+            assert abs(after - before) < 80
+
+            # A draft preview offers the editor back, never the learner return
+            # route, which only serves published guides.
+            page.get_by_role("link", name="Preview learner view").first.click()
+            expect(page.locator("body")).to_contain_text("Draft preview")
+            expect(page.get_by_text("Return to the practice")).to_have_count(0)
+            page.get_by_role("link", name="Back to the guide editor").first.click()
+            expect(
+                page.get_by_role("heading", name="Guide outline", exact=True)
+            ).to_be_visible()
         finally:
             browser.close()

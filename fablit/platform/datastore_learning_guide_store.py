@@ -70,6 +70,7 @@ def serialize_learning_guide(guide: LearningGuide, client: Any) -> dict[str, Any
             client,
             {
                 "id": str(guide.id),
+                "slug": guide.slug,
                 "title": guide.title,
                 "summary": guide.summary,
                 "practice_area": guide.practice_area,
@@ -159,6 +160,9 @@ def _guide_from_payload(payload: Mapping[str, Any]) -> LearningGuide:
         raise ValueError("associated practice ids must be a sequence")
     return LearningGuide(
         id=UUID(_text(payload.get("id"))),
+        # A guide stored before readable URLs keeps working: an empty slug
+        # derives from the title in the domain model.
+        slug=_text(payload.get("slug")),
         title=_text(payload.get("title")),
         summary=_text(payload.get("summary")),
         practice_area=_text(payload.get("practice_area")),

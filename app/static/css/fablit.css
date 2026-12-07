@@ -2262,12 +2262,105 @@ ol {
 }
 
 .guide-authoring__section-index {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-2);
   font-size: var(--text-small);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-ink-muted);
+}
+
+.guide-authoring__section-summary {
+  margin: 0 0 var(--space-4);
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+/* Compact outline so a long editor can be scanned and jumped into (F-15). */
+.guide-authoring__outline {
+  margin: var(--space-6) 0 var(--space-2);
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+}
+
+.guide-authoring__outline-heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-heading);
+}
+
+.guide-authoring__outline-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+}
+
+.guide-authoring__outline-item {
+  font-size: var(--text-small);
+}
+
+.guide-authoring__outline-link {
+  color: var(--color-ink);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.guide-authoring__outline-link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.guide-authoring__outline-stage {
+  display: inline-block;
+  margin-right: var(--space-2);
+  color: var(--color-ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.guide-authoring__outline-summary {
+  display: block;
+  color: var(--color-ink-muted);
+}
+
+/* Consequential actions ask for a second, explicit step without JavaScript.
+   The native disclosure keeps keyboard and screen-reader behaviour intact. */
+.confirm-action {
+  margin: 0;
+}
+
+.confirm-action > summary {
+  list-style: none;
+}
+
+.confirm-action > summary::-webkit-details-marker {
+  display: none;
+}
+
+.confirm-action > summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.confirm-action[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.confirm-action form {
+  margin-top: var(--space-2);
+}
+
+.button--danger {
+  color: var(--color-surface);
+  background: var(--color-error);
+  border: 1px solid var(--color-error);
+}
+
+.button--danger:hover {
+  background: #7f2f20;
+  border-color: #7f2f20;
 }
 
 .guide-authoring__section-actions,

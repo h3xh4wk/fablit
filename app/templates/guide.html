@@ -1,11 +1,19 @@
 {% extends "base.html" %}
 {% block title %}{{ guide.title }}{% endblock %}
+{% block head_extra %}{% if not preview %}
+  <meta name="description" content="{{ (guide.summary or guide.title)|striptags|truncate(155, true, '…') }}">
+  <link rel="canonical" href="{{ request.url.scheme }}://{{ request.url.netloc }}/guides/{{ guide.slug }}">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ guide.title }}">
+  <meta property="og:description" content="{{ (guide.summary or guide.title)|striptags|truncate(155, true, '…') }}">
+  <meta property="og:url" content="{{ request.url.scheme }}://{{ request.url.netloc }}/guides/{{ guide.slug }}">
+{% endif %}{% endblock %}
 {% block content %}
 <article class="guide">
   {% if return_practice or preview %}
   <nav class="subnav" aria-label="Guide navigation">
     {% if return_practice %}
-    <a href="/guides/{{ guide.id }}/return-to-practice?practice_id={{ return_practice }}">
+    <a href="/guides/{{ guide.slug }}/return-to-practice?practice_id={{ return_practice }}">
       <span aria-hidden="true">←</span> Return to the practice
     </a>
     {% endif %}
@@ -111,7 +119,7 @@
       take in your own direction.
     </p>
     <a class="button"
-       href="/guides/{{ guide.id }}/return-to-practice?practice_id={{ return_practice }}">
+       href="/guides/{{ guide.slug }}/return-to-practice?practice_id={{ return_practice }}">
       Return to the practice <span aria-hidden="true">→</span>
     </a>
     {% endif %}

@@ -219,6 +219,12 @@ def _publish(client: TestClient, guide_id: str) -> Any:
     return client.post(f"/authoring/guides/{guide_id}/publish", headers=HTML_HEADERS)
 
 
+def _slug(app: FastAPI, guide_id: str) -> str:
+    guide = app.state.learning_guide_repository.get(UUID(guide_id))
+    assert guide is not None
+    return str(guide.slug)
+
+
 # ---------------------------------------------------------------------------
 # Authoring and authorisation
 # ---------------------------------------------------------------------------
@@ -279,6 +285,8 @@ def test_preview_shows_a_draft_with_a_preview_banner() -> None:
     assert preview.status_code == 200
     assert "Draft preview" in preview.text
     assert SECTION_HEADING in preview.text
+    # A draft is not a public document and must not advertise a canonical URL.
+    assert 'rel="canonical"' not in preview.text
 
 
 # ---------------------------------------------------------------------------
@@ -392,9 +400,10 @@ def test_published_guide_opens_from_its_practice_and_returns(
 
     assert practice_page.status_code == 200
     assert "Explore a Learning Guide" in practice_page.text
-    assert f"/guides/{guide_id}?practice_id={practice_id}" in practice_page.text
+    slug = _slug(app, guide_id)
+    assert f"/guides/{slug}?practice_id={practice_id}" in practice_page.text
 
-    guide_page = client.get(f"/guides/{guide_id}")
+    guide_page = client.get(f"/guides/{slug}")
 
     assert guide_page.status_code == 200
     assert SECTION_HEADING in guide_page.text
@@ -405,7 +414,7 @@ def test_published_guide_opens_from_its_practice_and_returns(
     assert "Photo by A. Photographer on Pixabay" in guide_page.text
 
     returned = client.get(
-        f"/guides/{guide_id}/return-to-practice?practice_id={practice_id}",
+        f"/guides/{slug}/return-to-practice?practice_id={practice_id}",
         follow_redirects=False,
     )
 
@@ -527,8 +536,14 @@ def test_practice_submission_error_keeps_guide_link_and_supports_multiple_guides
 
     practice_page = client.get(f"/activities/{practice_id}")
     assert practice_page.status_code == 200
-    assert f"/guides/{first_id}?practice_id={practice_id}" in practice_page.text
-    assert f"/guides/{second_id}?practice_id={practice_id}" in practice_page.text
+    assert (
+        f"/guides/{_slug(app, first_id)}?practice_id={practice_id}"
+        in practice_page.text
+    )
+    assert (
+        f"/guides/{_slug(app, second_id)}?practice_id={practice_id}"
+        in practice_page.text
+    )
 
     # Submitting an empty response (non-HTMX) re-renders practice.html without
     # losing the guide links.
@@ -538,4 +553,195 @@ def test_practice_submission_error_keeps_guide_link_and_supports_multiple_guides
     )
     assert failed_submit.status_code == 200
     assert "Explore a Learning Guide" in failed_submit.text
-    assert f"/guides/{first_id}?practice_id={practice_id}" in failed_submit.text
+    assert (
+        f"/guides/{_slug(app, first_id)}?practice_id={practice_id}"
+        in failed_submit.text
+    )
+
+
+# ---------------------------------------------------------------------------
+# Guide editor context, outline, and confirmations (SPEC-046 Slice 8 / #215)
+# ---------------------------------------------------------------------------
+
+
+def test_guide_editor_outline_lists_sections_and_summaries() -> None:
+    client, app = _client()
+    guide_id, _, section_id = _prepare(client, app)
+
+    editor = client.get(f"/authoring/guides/{guide_id}", headers=HTML_HEADERS)
+
+    assert editor.status_code == 200
+    assert "Guide outline" in editor.text
+    assert f'href="#section-{section_id}"' in editor.text
+    assert "guide-authoring__outline-summary" in editor.text
+    assert SECTION_HEADING in editor.text
+    # A plain editor load is not a post-action re-render, so nothing is focused.
+    assert 'data-editor-focus=""' in editor.text
+
+
+def test_editor_actions_name_the_section_the_author_was_working_on() -> None:
+    client, app = _client(image_search=FakeImageSearch())
+    guide_id, _, section_id = _prepare(client, app)
+
+    saved = client.post(
+        f"/authoring/guides/{guide_id}/sections/{section_id}",
+        headers=HTML_HEADERS,
+        data={
+            "stage": "observe",
+            "heading": SECTION_HEADING,
+            "body": SECTION_BODY,
+            "questions": "",
+            "examples": "",
+            "reflection_prompt": "",
+            "layout": "default",
+        },
+    )
+    assert saved.status_code == 200
+    assert f'data-editor-focus="section-{section_id}"' in saved.text
+
+    _search(client, guide_id, section_id)
+    selected = _select(client, guide_id, section_id)
+    assert f'data-editor-focus="section-{section_id}"' in selected.text
+
+    updated = client.post(
+        f"/authoring/guides/{guide_id}/sections/{section_id}/images/update",
+        headers=HTML_HEADERS,
+        data={
+            "asset_id": "photo-1",
+            "alt_text": "Refined market alt text",
+            "caption": "Refined market caption",
+        },
+    )
+    assert updated.status_code == 200
+    assert f'data-editor-focus="section-{section_id}"' in updated.text
+
+    added = _add_section(client, guide_id, stage="create", heading="Make one image")
+    added_id = _section_ids(added)[-1]
+    assert f'data-editor-focus="section-{added_id}"' in added
+
+    removed = client.post(
+        f"/authoring/guides/{guide_id}/sections/{added_id}/remove",
+        headers=HTML_HEADERS,
+    )
+    assert removed.status_code == 200
+    assert 'data-editor-focus="sections-heading"' in removed.text
+
+
+def test_preview_of_a_draft_links_back_to_the_editor_not_a_dead_return() -> None:
+    client, app = _client()
+    guide_id, practice_id, _ = _prepare(client, app)
+
+    draft_preview = client.get(
+        f"/authoring/guides/{guide_id}/preview", headers=HTML_HEADERS
+    )
+
+    assert draft_preview.status_code == 200
+    assert "Back to the guide editor" in draft_preview.text
+    assert "/return-to-practice" not in draft_preview.text
+    assert (
+        client.get(
+            f"/guides/{guide_id}/return-to-practice?practice_id={practice_id}",
+            follow_redirects=False,
+        ).status_code
+        == 404
+    )
+
+    assert _publish(client, guide_id).status_code == 200
+    published_preview = client.get(
+        f"/authoring/guides/{guide_id}/preview", headers=HTML_HEADERS
+    )
+    assert f"/return-to-practice?practice_id={practice_id}" in published_preview.text
+
+
+def test_publication_failure_is_shown_beside_the_publication_controls() -> None:
+    client, app = _client(image_search=FakeImageSearch(candidate=UNLICENSED))
+    guide_id, _, section_id = _prepare(client, app)
+    _search(client, guide_id, section_id)
+    _select(client, guide_id, section_id, photo_id="unlicensed-1")
+
+    refused = _publish(client, guide_id)
+
+    assert refused.status_code == 422
+    assert 'data-editor-focus="publication-heading"' in refused.text
+    publication = refused.text.index('id="publication-heading"')
+    assert publication < refused.text.index("usage rights cannot be established")
+    # The failure is not repeated at the top of the page.
+    assert refused.text.index("validation-panel--error") > publication
+
+
+def test_destructive_guide_actions_ask_for_confirmation_without_javascript() -> None:
+    client, app = _client(image_search=FakeImageSearch())
+    guide_id, _, section_id = _prepare(client, app)
+    _search(client, guide_id, section_id)
+    _select(client, guide_id, section_id)
+
+    editor = client.get(f"/authoring/guides/{guide_id}", headers=HTML_HEADERS)
+
+    for marker in ("remove-section", "remove-image", "archive-guide"):
+        assert f'data-confirm="{marker}"' in editor.text
+    assert (
+        '<details class="confirm-action" data-confirm="remove-section">' in editor.text
+    )
+    assert "Confirm remove section" in editor.text
+    assert "Confirm remove image" in editor.text
+    assert "Confirm archive guide" in editor.text
+    # The quiet second action is visually distinct from the destructive one.
+    assert "button--danger" in editor.text
+
+
+# ---------------------------------------------------------------------------
+# Readable, shareable guide URLs (SEO and learner-facing links)
+# ---------------------------------------------------------------------------
+
+
+def test_published_guide_has_a_readable_canonical_url() -> None:
+    client, app = _client()
+    guide_id, practice_id, _ = _prepare(client, app)
+    assert _publish(client, guide_id).status_code == 200
+    slug = _slug(app, guide_id)
+
+    assert slug == "finding-stories-in-everyday-surroundings"
+    page = client.get(f"/guides/{slug}")
+
+    assert page.status_code == 200
+    assert SECTION_HEADING in page.text
+    assert f'<link rel="canonical" href="http://testserver/guides/{slug}">' in page.text
+    assert '<meta name="description"' in page.text
+    assert SUMMARY in page.text
+
+    legacy = client.get(f"/guides/{guide_id}", follow_redirects=False)
+
+    assert legacy.status_code == 301
+    assert legacy.headers["location"] == f"/guides/{slug}"
+
+    with_context = client.get(
+        f"/guides/{guide_id}?practice_id={practice_id}", follow_redirects=False
+    )
+    assert with_context.headers["location"] == (
+        f"/guides/{slug}?practice_id={practice_id}"
+    )
+
+
+def test_return_path_accepts_the_readable_slug() -> None:
+    client, app = _client()
+    guide_id, practice_id, _ = _prepare(client, app)
+    assert _publish(client, guide_id).status_code == 200
+    slug = _slug(app, guide_id)
+
+    returned = client.get(
+        f"/guides/{slug}/return-to-practice?practice_id={practice_id}",
+        follow_redirects=False,
+    )
+
+    assert returned.status_code == 303
+    assert returned.headers["location"] == f"/activities/{practice_id}"
+
+
+def test_guides_sharing_a_title_get_distinct_readable_slugs() -> None:
+    client, app = _client()
+    first_id = _new_guide(client)
+    second_id = _new_guide(client)
+
+    assert _slug(app, first_id) == "finding-stories-in-everyday-surroundings"
+    assert _slug(app, second_id) == "finding-stories-in-everyday-surroundings-2"
+    assert _slug(app, first_id) != _slug(app, second_id)

@@ -1,7 +1,7 @@
 # UX-003 — Whole-App UX, UI, Navigation and Scroll Audit
 
 **Document ID:** UX-003
-**Status:** Audit complete — implementation not started
+**Status:** Audit complete — Slices 1, 2, and 8 implemented; Slices 3–7 and 9 open
 **Date:** 2026-11-04
 **Specification:** [SPEC-046 — Whole-App UX, UI, Navigation and Scroll Refinement](../../specifications/platform/SPEC-046-whole-app-ux-ui-navigation-scroll-refinement.md)
 **Tracking issue:** [#195 — SPEC-046 Phase 1: Audit and document the whole-app UX](https://github.com/h3xh4wk/fablit/issues/195)
@@ -103,8 +103,8 @@ included where they affect a visible state (errors, exports, JSON polling).
 | `/history/story-responses/{response_id}` | GET | `story_response_review.html` | One private story response with provenance. |
 | `/pulse` | GET | `news.html` | Curated Fashion & Design Pulse feed and category filters. |
 | `/pulse/stories/{story_id}/responses` | POST | `news.html` | Save a private story response. |
-| `/guides/{guide_id}` | GET | `guide.html` | Published guide reader. |
-| `/guides/{guide_id}/return-to-practice` | GET | 303 redirect | Return to an associated practice. |
+| `/guides/{slug}` | GET | `guide.html` | Published guide reader at a readable, canonical URL (legacy `/guides/{id}` links 301 to it). |
+| `/guides/{slug}/return-to-practice` | GET | 303 redirect | Return to an associated practice. |
 
 ### 2.3 Authoring routes
 
@@ -957,8 +957,8 @@ scroll/focus issues come before cosmetic polish.
 
 | ID | Finding | Class | Priority | Affected surfaces |
 | --- | --- | --- | --- | --- |
-| F-01 | Guide editor saves, reorders, removes, and image changes are full-page POSTs with no scroll restoration; the author returns to the top of a long editor. | UR (high confidence) | P1 | `/authoring/guides/{id}` |
-| F-02 | Guide preview renders "Return to the practice" for associated practices, but the return route 404s for an unpublished guide. | UR (high confidence source defect) | P1 | `/authoring/guides/{id}/preview`, `/guides/{id}/return-to-practice` |
+| F-01 | Guide editor saves, reorders, removes, and image changes are full-page POSTs with no scroll restoration; the author returns to the top of a long editor. *(Resolved in Slice 8 / #215: `authoring-scroll.js` restores the guide-editor position and focuses the server-named working section; saves keep the editor URL.)* | Resolved (#215) | P1 | `/authoring/guides/{id}` |
+| F-02 | Guide preview renders "Return to the practice" for associated practices, but the return route 404s for an unpublished guide. *(Preview side resolved in Slice 8 / #215: unpublished previews offer the editor instead; the reader-side return path is Slice 6 / #213.)* | Resolved (#215) | P1 | `/authoring/guides/{id}/preview`, `/guides/{id}/return-to-practice` |
 | F-03 | Successful in-place practice feedback removes the focused submit button and does not move focus to the feedback heading/status. | UR (accessibility) | P1 | `/activities/{id}` + `/activities/{id}/submit` |
 | F-04 | Successful submission replaces the response form inside `#submission-area` with the feedback partial. Because this is a targeted, non-boosted HTMX request, the browser retains the existing scroll position, which may leave the beginning of the feedback outside the viewport. | UR | P1 | `/activities/{id}/submit` |
 | F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. | UR | P2 | `/activities/{id}/submit` |
@@ -970,8 +970,8 @@ scroll/focus issues come before cosmetic polish.
 | F-11 | The workspace "Curate this week's news" form targets `#main` but receives the Pulse page, so content changes while the URL stays `/authoring`; back/refresh do not match the visible page. | UR | P2 | `/authoring` → `/authoring/pulse/curate` |
 | F-12 | Authoring navigation has no `aria-current`/current-section indication. *(Resolved in Slice 1 / #197 via explicit `authoring_section` and `aria-current="page"`.)* | Resolved (#197) | P2 | `_authoring_nav.html` |
 | F-13 | Candidate edit and revision-history `<details>` re-render collapsed after save; scroll is restored but the working disclosure and focus are not. | UC / UR | P2 | `/authoring/candidates/{id}` |
-| F-14 | Reject, withdraw, remove section, remove image, and archive have no confirmation and use the same quiet secondary style as non-destructive actions. | UC | P2 | Candidate and guide authoring |
-| F-15 | The guide editor is one very long page with no outline, section navigation, or compact section summary. | UC | P2 | `/authoring/guides/{id}` |
+| F-14 | Reject, withdraw, remove section, remove image, and archive have no confirmation and use the same quiet secondary style as non-destructive actions. *(Guide actions resolved in Slice 8 / #215: remove section, remove image, and archive require a second explicit step inside a native `<details>` disclosure, with a distinct danger button. Candidate actions remain in Slice 7.)* | Resolved (#215, guide actions) | P2 | Candidate and guide authoring |
+| F-15 | The guide editor is one very long page with no outline, section navigation, or compact section summary. *(Resolved in Slice 8 / #215: compact outline with jump links and per-section summaries.)* | Resolved (#215) | P2 | `/authoring/guides/{id}` |
 | F-16 | Terminal Pulse job status triggers a full `window.location.reload()`, returning the author to the top; the final report can be below the fold. | UR | P2 | `/authoring/pulse` |
 | F-17 | AI brief draft assumptions/warnings are rendered in a caution panel without a live role; draft completion has no status announcement. *(Resolved in Slice 1 / #197: caution panel carries `role="status"` and `.authoring-outcome` carries `data-focus-target role="status"`.)* | Resolved (#197) | P3 | `/authoring` |
 | F-18 | Dashboard and mode-choice pages have no empty state if no activities are available (demo content normally prevents this). | OP / UC | P3 | `/`, `/practice` |
@@ -1115,7 +1115,7 @@ confirmation for consequential actions, and announce draft results. Acceptance: 
 author can draft, generate, filter, and act on a candidate without losing the working
 context or URL.
 
-### Slice 8 — Learning Guide authoring
+### Slice 8 — Learning Guide authoring (Implemented in #215)
 
 **Covers:** F-01, F-02, F-14 (guide actions), F-15.
 **SPEC-046:** §4.7, §6.4, §7.7.
@@ -1124,6 +1124,31 @@ scroll and focus across section saves, reorders, removals, image changes, and
 publication; fix the preview return path; add confirmation for archive/remove.
 Acceptance: every local save keeps the same section in view; preview never offers a
 destination that 404s; publication errors are visible near the publication controls.
+
+**Implemented (#215):**
+- `app/static/js/authoring-scroll.js` now covers the guide editor as well as the
+  candidate page: it remembers the editor scroll offset on submit and restores it
+  after the boosted swap or a JavaScript-free page load. It is still an explicit,
+  page-scoped script, not a generic restoration mechanism.
+- Each editor action names its working target server-side (`details-heading`,
+  `section-{id}`, `sections-heading`, `publication-heading`, `add-section`), rendered
+  as `data-editor-focus`. The script focuses that target with
+  `{ preventScroll: true }` and reveals it only when it falls outside the viewport.
+  Validation failures focus the publication heading instead of the top of the page.
+- Saves answer HTMX with `HX-Push-Url: false`, so the editor URL stays canonical and
+  refreshing never re-posts. The matcher also accepts action URLs so a
+  JavaScript-free submission restores the same position.
+- The editor has a compact outline with jump links and per-section body summaries.
+- Archive, remove section, and remove image are inside native `<details>`
+  confirmations with a distinct `.button--danger`; they work without JavaScript.
+- Publication errors and warnings render inside the Publication section, beside the
+  publish control.
+- Unpublished previews no longer offer `/return-to-practice` (which 404s); the
+  preview always offers “Back to the guide editor”. Published previews keep the
+  working return link.
+- Web tests cover the outline markup, focus targets, preview return decision,
+  publication error placement, and confirmation markup; an opt-in Playwright test
+  verifies restored scroll/focus and canonical URL at a 390px viewport.
 
 ### Slice 9 — Cross-device and regression hardening
 

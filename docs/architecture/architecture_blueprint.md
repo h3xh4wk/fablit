@@ -1215,7 +1215,7 @@ reflection stage. They are curated by authorised authors and never prescribe a
 single correct creative outcome.
 
 ```
-Learner ── GET /guides/{id} ── Published Learning Guide ── Guide Section* ── Guide Image*
+Learner ── GET /guides/{slug} ── Published Learning Guide ── Guide Section* ── Guide Image*
                                       │
                                       └── associated practice ids (stable identities)
 

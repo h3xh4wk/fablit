@@ -32,6 +32,8 @@ available as text only. See ``docs/engineering/image-usage-rights.md``.
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
@@ -59,6 +61,26 @@ MAX_SECTION_IMAGE_CANDIDATES = 8
 
 #: A search query is an authoring convenience, not learner content.
 MAX_SEARCH_QUERY_LENGTH = 200
+
+#: Public guide URLs stay readable and comfortably shareable.
+MAX_GUIDE_SLUG_LENGTH = 80
+
+_SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def slugify_title(title: str) -> str:
+    """Return a lowercase, hyphen-separated, URL-safe form of a guide title.
+
+    The public guide URL uses this stable form so a link such as
+    ``/guides/finding-stories-in-everyday-surroundings`` is readable and
+    indexable instead of exposing the guide's internal identity.
+    """
+    ascii_text = (
+        unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii")
+    )
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+    slug = slug[:MAX_GUIDE_SLUG_LENGTH].rstrip("-")
+    return slug or "learning-guide"
 
 
 class GuideStatus(StrEnum):
@@ -394,6 +416,7 @@ class LearningGuide:
     associated_practice_ids: tuple[UUID, ...] = ()
     intended_learner_context: str = ""
     id: UUID = field(default_factory=uuid4)
+    slug: str = ""
     status: GuideStatus = GuideStatus.DRAFT
     version: int = 1
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -418,6 +441,19 @@ class LearningGuide:
                 )
         if not self.title.strip():
             raise InvalidLearningGuideError("learning guide title must be non-blank")
+        slug = self.slug
+        if not isinstance(slug, str):
+            raise InvalidLearningGuideError(
+                f"learning guide slug must be text (got {slug!r})"
+            )
+        if not slug:
+            slug = slugify_title(self.title)
+            object.__setattr__(self, "slug", slug)
+        if not _SLUG_PATTERN.match(slug):
+            raise InvalidLearningGuideError(
+                "learning guide slug must be lowercase words separated by "
+                f"single hyphens (got {slug!r})"
+            )
         if not isinstance(self.status, GuideStatus):
             raise InvalidLearningGuideError(
                 f"learning guide must declare a valid status (got {self.status!r})"
@@ -862,6 +898,13 @@ class LearningGuideRepository(ABC):
     def published(self) -> tuple[LearningGuide, ...]:
         """Return the guides learners may open (published only)."""
         return tuple(guide for guide in self.list_guides() if guide.is_published)
+
+    def get_by_slug(self, slug: str) -> LearningGuide | None:
+        """Return the guide published under a readable URL slug, if any."""
+        for guide in self.list_guides():
+            if guide.slug == slug:
+                return guide
+        return None
 
     def published_for_practice(self, practice_id: UUID) -> tuple[LearningGuide, ...]:
         """Return published guides associated with one existing practice.

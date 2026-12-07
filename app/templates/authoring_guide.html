@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ guide.title }} — Guide authoring{% endblock %}
 {% block content %}
-<article class="intention guide-authoring">
+<article class="intention guide-authoring" data-editor-focus="{{ focus_target or '' }}">
   {% include "_authoring_nav.html" %}
 
   <nav class="subnav" aria-label="Guide navigation">
@@ -19,7 +19,7 @@
     {% if guide.published_at %}· last published {{ guide.published_at.strftime("%d %b %Y") }}{% endif %}
   </p>
 
-  {% if error %}
+  {% if error and not publication_error %}
   <div class="validation-panel validation-panel--error" data-focus-target role="alert">
     <p>{{ error }}</p>
   </div>
@@ -27,26 +27,28 @@
   {% if message %}
   <div class="authoring-outcome"{% if not error %} data-focus-target{% endif %} role="status"><p>{{ message }}</p></div>
   {% endif %}
-  {% if validation and validation.errors %}
-  <div class="validation-panel validation-panel--error"{% if not error %} data-focus-target{% endif %} role="alert">
-    <p>This guide is not ready to publish:</p>
-    <ul>
-      {% for item in validation.errors %}<li>{{ item }}</li>{% endfor %}
-    </ul>
-  </div>
-  {% endif %}
-  {% if validation and validation.warnings %}
-  <div class="validation-panel validation-panel--caution" role="status">
-    <p>Before publishing, note:</p>
-    <ul>
-      {% for item in validation.warnings %}<li>{{ item }}</li>{% endfor %}
-    </ul>
-  </div>
+
+  {% if guide.sections %}
+  <nav class="guide-authoring__outline" aria-labelledby="guide-outline-heading">
+    <h2 id="guide-outline-heading" class="guide-authoring__outline-heading">Guide outline</h2>
+    <p class="form-hint">Jump to a section. Each entry summarises what the section adds.</p>
+    <ol class="guide-authoring__outline-list">
+      {% for section in guide.sections %}
+      <li class="guide-authoring__outline-item">
+        <a class="guide-authoring__outline-link" href="#section-{{ section.id }}">
+          <span class="guide-authoring__outline-stage">{{ "%02d"|format(loop.index) }} · {{ section.stage_label }}</span>
+          {{ section.heading }}
+        </a>
+        <span class="guide-authoring__outline-summary">{{ section.body|truncate(110, true, "…") }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </nav>
   {% endif %}
 
   <section class="authoring-section" aria-labelledby="details-heading">
     <h2 id="details-heading" class="subheading authoring-section__heading">Guide details</h2>
-    <form method="post" action="/authoring/guides/{{ guide.id }}/details">
+    <form method="post" hx-push-url="false" action="/authoring/guides/{{ guide.id }}/details">
       <div class="form-field">
         <label class="form-label" for="guide-title">Title</label>
         <input class="form-control" id="guide-title" name="title"
@@ -105,11 +107,12 @@
     <ol class="guide-authoring__sections">
       {% for section in guide.sections %}
       <li class="guide-authoring__section" id="section-{{ section.id }}">
-        <form method="post"
+        <form method="post" hx-push-url="false"
               action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}">
           <p class="guide-authoring__section-index">
             Section {{ loop.index }} · {{ section.stage_label }}
           </p>
+          <p class="guide-authoring__section-summary">{{ section.body|truncate(160, true, "…") }}</p>
           <div class="form-field">
             <label class="form-label" for="heading-{{ section.id }}">Heading</label>
             <input class="form-control" id="heading-{{ section.id }}"
@@ -160,20 +163,27 @@
         </form>
 
         <div class="guide-authoring__section-actions">
-          <form method="post"
+          <form method="post" hx-push-url="false"
                 action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/move">
             <input type="hidden" name="direction" value="up">
             <button type="submit" class="button button--secondary">Move up</button>
           </form>
-          <form method="post"
+          <form method="post" hx-push-url="false"
                 action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/move">
             <input type="hidden" name="direction" value="down">
             <button type="submit" class="button button--secondary">Move down</button>
           </form>
-          <form method="post"
-                action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/remove">
-            <button type="submit" class="button button--secondary">Remove section</button>
-          </form>
+          <details class="confirm-action" data-confirm="remove-section">
+            <summary class="button button--secondary">Remove section</summary>
+            <form method="post" hx-push-url="false"
+                  action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/remove">
+              <p class="form-hint">
+                Removing this section also removes its images. This cannot be
+                undone.
+              </p>
+              <button type="submit" class="button button--danger">Confirm remove section</button>
+            </form>
+          </details>
         </div>
 
         <div class="guide-authoring__images">
@@ -201,7 +211,7 @@
               <br><strong>Missing usage licence — cannot be published.</strong>
               {% endif %}
             </figcaption>
-            <form method="post"
+            <form method="post" hx-push-url="false"
                   action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/images/update">
               <input type="hidden" name="asset_id" value="{{ image.asset_id }}">
               <div class="form-field">
@@ -218,15 +228,19 @@
                 <button type="submit" class="button button--secondary">Save image details</button>
               </p>
             </form>
-            <form method="post"
-                  action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/images/remove">
-              <input type="hidden" name="asset_id" value="{{ image.asset_id }}">
-              <button type="submit" class="button button--secondary">Remove image</button>
-            </form>
+            <details class="confirm-action" data-confirm="remove-image">
+              <summary class="button button--secondary">Remove image</summary>
+              <form method="post" hx-push-url="false"
+                    action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/images/remove">
+                <input type="hidden" name="asset_id" value="{{ image.asset_id }}">
+                <p class="form-hint">This section will fall back to text-only.</p>
+                <button type="submit" class="button button--danger">Confirm remove image</button>
+              </form>
+            </details>
           </figure>
           {% endfor %}
 
-          <form method="post"
+          <form method="post" hx-push-url="false"
                 action="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/images/search"
                 hx-post="/authoring/guides/{{ guide.id }}/sections/{{ section.id }}/images/search"
                 hx-target="#candidates-{{ section.id }}" hx-swap="innerHTML">
@@ -254,8 +268,8 @@
       {% endfor %}
     </ol>
 
-    <form method="post" action="/authoring/guides/{{ guide.id }}/sections"
-          class="guide-authoring__add-section">
+    <form method="post" hx-push-url="false" action="/authoring/guides/{{ guide.id }}/sections"
+          id="add-section" class="guide-authoring__add-section">
       <h3 class="guide-authoring__images-heading">Add a section</h3>
       <div class="form-field">
         <label class="form-label" for="new-stage">Stage</label>
@@ -286,19 +300,49 @@
       learners, and editing a published guide returns it to draft until you
       publish it again as a new version.
     </p>
+    {% if publication_error %}
+    <div class="validation-panel validation-panel--error" data-focus-target role="alert">
+      <p>{{ publication_error }}</p>
+    </div>
+    {% endif %}
+    {% if validation and validation.errors %}
+    <div class="validation-panel validation-panel--error"{% if not publication_error %} data-focus-target{% endif %} role="alert">
+      <p>This guide is not ready to publish:</p>
+      <ul>
+        {% for item in validation.errors %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if validation and validation.warnings %}
+    <div class="validation-panel validation-panel--caution" role="status">
+      <p>Before publishing, note:</p>
+      <ul>
+        {% for item in validation.warnings %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
     <div class="guide-authoring__publication">
-      <form method="post" action="/authoring/guides/{{ guide.id }}/publish">
+      <form method="post" hx-push-url="false" action="/authoring/guides/{{ guide.id }}/publish">
         <button type="submit" class="button"
                 {% if guide.status.value == 'published' %}disabled{% endif %}>
           {% if guide.status.value == 'published' %}Published{% else %}Publish guide{% endif %}
         </button>
       </form>
-      <form method="post" action="/authoring/guides/{{ guide.id }}/archive">
-        <button type="submit" class="button button--secondary"
-                {% if guide.status.value == 'archived' %}disabled{% endif %}>
+      <details class="confirm-action" data-confirm="archive-guide">
+        <summary class="button button--secondary"
+                 {% if guide.status.value == 'archived' %}aria-disabled="true"{% endif %}>
           {% if guide.status.value == 'archived' %}Archived{% else %}Archive guide{% endif %}
-        </button>
-      </form>
+        </summary>
+        {% if guide.status.value != 'archived' %}
+        <form method="post" hx-push-url="false" action="/authoring/guides/{{ guide.id }}/archive">
+          <p class="form-hint">
+            Archiving removes the guide from its practices. Learners can no
+            longer open it.
+          </p>
+          <button type="submit" class="button button--danger">Confirm archive guide</button>
+        </form>
+        {% endif %}
+      </details>
       <a class="button button--secondary"
          href="/authoring/guides/{{ guide.id }}/preview">Preview learner view</a>
     </div>

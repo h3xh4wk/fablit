@@ -51,6 +51,7 @@ from fablit.application.learning_guides import (
     seed_pilot_guides,
     select_image,
     set_search_candidates,
+    slugify_title,
     update_image,
     update_section,
     validate_guide,
@@ -122,6 +123,57 @@ def _guide_id(value: str) -> UUID:
 
 def _section_id(value: str) -> UUID:
     return _guide_id(value)
+
+
+def _unique_slug(repository: LearningGuideRepository, title: str) -> str:
+    """Derive a readable slug that no other guide already uses.
+
+    Slugs are assigned at creation and stay stable when the title is edited,
+    so a shared or indexed guide URL keeps working.
+    """
+    base = slugify_title(title)
+    try:
+        existing = {guide.slug for guide in repository.list_guides()}
+    except PersistenceError:
+        return base
+    if base not in existing:
+        return base
+    suffix = 2
+    while f"{base}-{suffix}" in existing:
+        suffix += 1
+    return f"{base}-{suffix}"
+
+
+def _learner_guide(repository: LearningGuideRepository, value: str) -> LearningGuide:
+    """Resolve a guide from a readable slug or, for older links, its identity."""
+    try:
+        identifier = UUID(value)
+    except ValueError:
+        identifier = None
+    try:
+        guide = (
+            repository.get(identifier)
+            if identifier is not None
+            else repository.get_by_slug(value)
+        )
+    except PersistenceError as error:
+        logger.exception("failed to load learning guide")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=_STORE_UNAVAILABLE,
+        ) from error
+    if guide is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Learning guide not found.",
+        )
+    return guide
+
+
+def _canonical_guide_url(request: Request, guide: LearningGuide) -> str:
+    """The one readable URL for a guide, keeping any query context."""
+    query = request.url.query
+    return f"/guides/{guide.slug}" + (f"?{query}" if query else "")
 
 
 def _load_guide(repository: LearningGuideRepository, guide_id: str) -> LearningGuide:
@@ -202,9 +254,19 @@ def _render_editor(
     *,
     message: str | None = None,
     error: str | None = None,
+    publication_error: str | None = None,
     validation: GuideValidation | None = None,
+    focus_target: str | None = None,
     status_code: int = status.HTTP_200_OK,
 ) -> Response:
+    """Render the guide editor, keeping the author's working context.
+
+    ``focus_target`` names the editor element the author was working on; the
+    guide editor script restores the previous scroll position and moves focus
+    there instead of dropping the author at the top of a long page (UX-003
+    F-01). It is intentionally derived from the action rather than submitted
+    by the client, so it cannot point at arbitrary markup.
+    """
     return templates.TemplateResponse(
         request,
         "authoring_guide.html",
@@ -219,8 +281,18 @@ def _render_editor(
             "validation": validation,
             "message": message,
             "error": error,
+            "publication_error": publication_error,
+            "focus_target": focus_target,
         },
         status_code=status_code,
+        # A boosted save must not leave the author on the POST action URL, where
+        # refreshing would submit the same change again. Boosted navigation
+        # still pushes the editor URL normally.
+        headers=(
+            {"HX-Push-Url": "false"}
+            if _is_htmx(request) and request.method == "POST"
+            else None
+        ),
     )
 
 
@@ -290,8 +362,10 @@ async def authoring_create_guide(
     """Create a draft guide; no practice has to exist for this to work."""
     require_author_access(request)
     repository = _repository(request)
+    clean_title = title.strip() or "Untitled learning guide"
     guide = LearningGuide(
-        title=title.strip() or "Untitled learning guide",
+        title=clean_title,
+        slug=_unique_slug(repository, clean_title),
         summary="",
         practice_area=practice_area.strip(),
     )
@@ -376,10 +450,16 @@ async def authoring_save_guide_details(
             request,
             guide,
             error=str(error),
+            focus_target="details-heading",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     _persist(repository, updated)
-    return _render_editor(request, updated, message="Guide details saved.")
+    return _render_editor(
+        request,
+        updated,
+        message="Guide details saved.",
+        focus_target="details-heading",
+    )
 
 
 @router.post("/authoring/guides/{guide_id}/sections")
@@ -401,11 +481,17 @@ async def authoring_add_guide_section(
             request,
             guide,
             error=str(error),
+            focus_target="add-section",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     updated = add_section(guide, section)
     _persist(repository, updated)
-    return _render_editor(request, updated, message="Section added.")
+    return _render_editor(
+        request,
+        updated,
+        message="Section added.",
+        focus_target=f"section-{section.id}",
+    )
 
 
 @router.post("/authoring/guides/{guide_id}/sections/{section_id}")
@@ -450,10 +536,16 @@ async def authoring_update_guide_section(
             request,
             guide,
             error=str(error),
+            focus_target=f"section-{existing.id}",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     _persist(repository, updated)
-    return _render_editor(request, updated, message="Section saved.")
+    return _render_editor(
+        request,
+        updated,
+        message="Section saved.",
+        focus_target=f"section-{existing.id}",
+    )
 
 
 @router.post("/authoring/guides/{guide_id}/sections/{section_id}/move")
@@ -467,13 +559,14 @@ async def authoring_move_guide_section(
     require_author_access(request)
     repository = _repository(request)
     guide = _load_guide(repository, guide_id)
+    moving = _section_id(section_id)
     updated = move_section(
         guide,
-        _section_id(section_id),
+        moving,
         -1 if direction.strip().lower() == "up" else 1,
     )
     _persist(repository, updated)
-    return _render_editor(request, updated)
+    return _render_editor(request, updated, focus_target=f"section-{moving}")
 
 
 @router.post("/authoring/guides/{guide_id}/sections/{section_id}/remove")
@@ -486,7 +579,12 @@ async def authoring_remove_guide_section(
     guide = _load_guide(repository, guide_id)
     updated = remove_section(guide, _section_id(section_id))
     _persist(repository, updated)
-    return _render_editor(request, updated, message="Section removed.")
+    return _render_editor(
+        request,
+        updated,
+        message="Section removed.",
+        focus_target="sections-heading",
+    )
 
 
 @router.post("/authoring/guides/{guide_id}/sections/{section_id}/images/search")
@@ -563,10 +661,11 @@ async def authoring_select_section_image(
     require_author_access(request)
     repository = _repository(request)
     guide = _load_guide(repository, guide_id)
+    target_section = _section_id(section_id)
     try:
         updated = select_image(
             guide,
-            _section_id(section_id),
+            target_section,
             photo_id=photo_id,
             alt_text=alt_text,
             caption=caption,
@@ -577,10 +676,16 @@ async def authoring_select_section_image(
             request,
             guide,
             error=str(error),
+            focus_target=f"section-{target_section}",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     _persist(repository, updated)
-    return _render_editor(request, updated, message="Image added to this section.")
+    return _render_editor(
+        request,
+        updated,
+        message="Image added to this section.",
+        focus_target=f"section-{target_section}",
+    )
 
 
 @router.post("/authoring/guides/{guide_id}/sections/{section_id}/images/update")
@@ -596,10 +701,11 @@ async def authoring_update_section_image(
     require_author_access(request)
     repository = _repository(request)
     guide = _load_guide(repository, guide_id)
+    target_section = _section_id(section_id)
     try:
         updated = update_image(
             guide,
-            _section_id(section_id),
+            target_section,
             asset_id=asset_id,
             alt_text=alt_text,
             caption=caption,
@@ -609,10 +715,16 @@ async def authoring_update_section_image(
             request,
             guide,
             error=str(error),
+            focus_target=f"section-{target_section}",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     _persist(repository, updated)
-    return _render_editor(request, updated, message="Image details saved.")
+    return _render_editor(
+        request,
+        updated,
+        message="Image details saved.",
+        focus_target=f"section-{target_section}",
+    )
 
 
 @router.post("/authoring/guides/{guide_id}/sections/{section_id}/images/remove")
@@ -626,9 +738,15 @@ async def authoring_remove_section_image(
     require_author_access(request)
     repository = _repository(request)
     guide = _load_guide(repository, guide_id)
-    updated = remove_image(guide, _section_id(section_id), asset_id=asset_id)
+    target_section = _section_id(section_id)
+    updated = remove_image(guide, target_section, asset_id=asset_id)
     _persist(repository, updated)
-    return _render_editor(request, updated, message="Image removed.")
+    return _render_editor(
+        request,
+        updated,
+        message="Image removed.",
+        focus_target=f"section-{target_section}",
+    )
 
 
 @router.get("/authoring/guides/{guide_id}/preview", response_class=HTMLResponse)
@@ -643,9 +761,12 @@ async def authoring_preview_guide(request: Request, guide_id: str) -> Response:
         {
             "guide": guide,
             "preview": True,
+            # The learner return route only serves published guides, so a
+            # draft preview must not offer it. The editor link stays available
+            # (UX-003 F-02).
             "return_practice": (
                 guide.associated_practice_ids[0]
-                if guide.associated_practice_ids
+                if guide.is_published and guide.associated_practice_ids
                 else None
             ),
         },
@@ -667,14 +788,16 @@ async def authoring_publish_guide(request: Request, guide_id: str) -> Response:
         return _render_editor(
             request,
             guide,
-            error=str(error),
+            publication_error=str(error),
             validation=validate_guide(guide, known_practice_ids=known),
+            focus_target="publication-heading",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     return _render_editor(
         request,
         published,
         message="Guide published. Learners can open it from its practices.",
+        focus_target="publication-heading",
     )
 
 
@@ -689,6 +812,7 @@ async def authoring_archive_guide(request: Request, guide_id: str) -> Response:
         request,
         archived,
         message="Guide archived. It no longer appears beside its practices.",
+        focus_target="publication-heading",
     )
 
 
@@ -703,11 +827,17 @@ async def learning_guide_page(
 ) -> Response:
     """Read a published guide through the anonymous learner journey."""
     repository = _repository(request)
-    guide = _load_guide(repository, guide_id)
+    guide = _learner_guide(repository, guide_id)
     if not guide.is_published:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Learning guide not found.",
+        )
+    if guide_id != guide.slug:
+        # One canonical, readable URL per guide; older identity links redirect.
+        return RedirectResponse(
+            url=_canonical_guide_url(request, guide),
+            status_code=status.HTTP_301_MOVED_PERMANENTLY,
         )
 
     return_practice: UUID | None = None
@@ -735,11 +865,16 @@ async def learning_guide_return(
 ) -> Response:
     """Return the learner to the associated practice, recording the event."""
     repository = _repository(request)
-    guide = _load_guide(repository, guide_id)
+    guide = _learner_guide(repository, guide_id)
     if not guide.is_published:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Learning guide not found.",
+        )
+    if guide_id != guide.slug:
+        return RedirectResponse(
+            url=_canonical_guide_url(request, guide),
+            status_code=status.HTTP_301_MOVED_PERMANENTLY,
         )
     try:
         target = UUID(practice_id)
@@ -753,5 +888,5 @@ async def learning_guide_return(
             url=f"/activities/{target}", status_code=status.HTTP_303_SEE_OTHER
         )
     return RedirectResponse(
-        url=f"/guides/{guide.id}", status_code=status.HTTP_303_SEE_OTHER
+        url=f"/guides/{guide.slug}", status_code=status.HTTP_303_SEE_OTHER
     )
