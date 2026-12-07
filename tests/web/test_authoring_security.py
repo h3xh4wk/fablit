@@ -20,7 +20,10 @@ from pytest import LogCaptureFixture
 
 from app.main import create_app
 from fablit.config import AppConfig, load_config
-from fablit.platform.authoring_auth import AUTHORING_COOKIE_NAME
+from fablit.platform.authoring_auth import (
+    AUTHORING_COOKIE_NAME,
+    build_authoring_cookie_token,
+)
 
 SECRET = "test-internal-authoring-secret-42"
 AI_KEY = "test-ai-provider-api-key-999"
@@ -34,6 +37,13 @@ AUTHORING_BRIEF = {
     "feedback_intent": "Identify useful evidence and one next step.",
     "reflection_intent": "Notice which observation strategy was useful.",
 }
+
+
+def _cookie_token() -> str:
+    """Return the server-derived token the login flow stores in the cookie."""
+    token = build_authoring_cookie_token(SECRET)
+    assert token is not None
+    return token
 
 
 def _configured_client(
@@ -198,10 +208,19 @@ def test_authorized_access_via_custom_header() -> None:
 def test_authorized_access_via_cookie() -> None:
     client, _ = _configured_client()
 
-    client.cookies.set(AUTHORING_COOKIE_NAME, SECRET)
+    client.cookies.set(AUTHORING_COOKIE_NAME, _cookie_token())
     response = client.get("/authoring")
     assert response.status_code == 200
     assert "Internal Authoring Workspace" in response.text
+
+
+def test_raw_secret_in_cookie_is_rejected() -> None:
+    """The raw secret is no longer a valid cookie value; only the token is."""
+    client, _ = _configured_client()
+
+    client.cookies.set(AUTHORING_COOKIE_NAME, SECRET)
+    response = client.get("/authoring")
+    assert response.status_code == 401
 
 
 def test_candidate_review_endpoints_when_authorized() -> None:
@@ -266,7 +285,9 @@ def test_login_post_valid_secret_redirects_and_sets_cookie() -> None:
     assert response.status_code == 303
     assert response.headers["location"] == "/authoring"
     cookie = response.cookies.get(AUTHORING_COOKIE_NAME)
-    assert cookie == SECRET
+    assert cookie == _cookie_token()
+    assert cookie != SECRET
+    assert SECRET not in (response.headers.get("set-cookie") or "")
 
     # Following redirects with that client now accesses /authoring
     workspace_resp = client.get("/authoring")
@@ -365,7 +386,7 @@ def test_provider_credentials_and_secrets_never_leak() -> None:
 
 def test_login_page_redirects_if_already_authenticated() -> None:
     client, _ = _configured_client()
-    client.cookies.set(AUTHORING_COOKIE_NAME, SECRET)
+    client.cookies.set(AUTHORING_COOKIE_NAME, _cookie_token())
     response = client.get("/authoring/login", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/authoring"
@@ -413,7 +434,7 @@ def test_ai_provider_failure_returns_502_without_leaks(
 
 def test_candidate_approval_and_rejection_browser_html_flow() -> None:
     client, _ = _configured_client()
-    client.cookies.set(AUTHORING_COOKIE_NAME, SECRET)
+    client.cookies.set(AUTHORING_COOKIE_NAME, _cookie_token())
 
     headers = {"Accept": "text/html"}
     # Non-existent candidate returns 404

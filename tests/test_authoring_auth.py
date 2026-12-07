@@ -8,11 +8,13 @@ from starlette.responses import Response
 
 from fablit.platform.authoring_auth import (
     AUTHORING_COOKIE_NAME,
+    build_authoring_cookie_token,
     clear_authoring_cookie,
     extract_authoring_credential,
     extract_authoring_token_from_cookie,
     parse_basic_auth_password,
     set_authoring_cookie,
+    verify_authoring_cookie_token,
     verify_authoring_secret,
 )
 
@@ -38,6 +40,33 @@ def test_verify_authoring_secret_none_or_empty() -> None:
 def test_verify_authoring_secret_strips_whitespace() -> None:
     assert verify_authoring_secret("  secret123  ", "secret123") is True
     assert verify_authoring_secret("secret123", "  secret123  ") is True
+
+
+def test_build_authoring_cookie_token_is_derived_not_raw_secret() -> None:
+    token = build_authoring_cookie_token("secret123")
+    assert token is not None
+    assert token != "secret123"
+    # Stable across calls, so a reloaded cookie stays valid.
+    assert build_authoring_cookie_token("secret123") == token
+
+
+def test_build_authoring_cookie_token_none_or_empty() -> None:
+    assert build_authoring_cookie_token(None) is None
+    assert build_authoring_cookie_token("") is None
+    assert build_authoring_cookie_token("   ") is None
+
+
+def test_verify_authoring_cookie_token() -> None:
+    token = build_authoring_cookie_token("secret123")
+    assert token is not None
+    assert verify_authoring_cookie_token(token, "secret123") is True
+    assert verify_authoring_cookie_token("  " + token + "  ", "secret123") is True
+    assert verify_authoring_cookie_token(token, "other-secret") is False
+    assert verify_authoring_cookie_token("secret123", "secret123") is False
+    assert verify_authoring_cookie_token("non-ascii-tøken", "secret123") is False
+    assert verify_authoring_cookie_token(None, "secret123") is False
+    assert verify_authoring_cookie_token("   ", "secret123") is False
+    assert verify_authoring_cookie_token(token, None) is False
 
 
 def test_parse_basic_auth_password() -> None:

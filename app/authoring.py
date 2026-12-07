@@ -70,9 +70,12 @@ from fablit.application.publishing import (
 from fablit.application.store import PracticeContentContract
 from fablit.config import AppConfig
 from fablit.platform.authoring_auth import (
+    build_authoring_cookie_token,
     clear_authoring_cookie,
     extract_authoring_credential,
+    extract_authoring_token_from_cookie,
     set_authoring_cookie,
+    verify_authoring_cookie_token,
     verify_authoring_secret,
 )
 
@@ -658,12 +661,18 @@ def verify_author_access(request: Request) -> bool:
         "X-Author-Token"
     )
 
-    provided_token = extract_authoring_credential(
+    # Header-based credentials carry the raw secret and keep precedence.
+    header_credential = extract_authoring_credential(
         authorization_header=auth_header,
-        cookie_header=cookie_header,
+        cookie_header=None,
         custom_header=custom_header,
     )
-    return verify_authoring_secret(provided_token, configured_secret)
+    if verify_authoring_secret(header_credential, configured_secret):
+        return True
+
+    # The browser session cookie carries a derived token, never the raw secret.
+    cookie_token = extract_authoring_token_from_cookie(cookie_header)
+    return verify_authoring_cookie_token(cookie_token, configured_secret)
 
 
 def require_author_access(request: Request) -> None:
@@ -1430,9 +1439,17 @@ async def authoring_login(request: Request, secret: str = Form("")) -> Response:
 
     response = RedirectResponse(url="/authoring", status_code=status.HTTP_303_SEE_OTHER)
     is_secure = request.url.scheme == "https" or config.environment == "production"
+    cookie_token = build_authoring_cookie_token(config.authoring_secret)
+    if not cookie_token:
+        return templates.TemplateResponse(
+            request,
+            "authoring_login.html",
+            {"error": "Authoring is not configured."},
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     set_authoring_cookie(
         response,
-        secret,
+        cookie_token,
         secure=is_secure,
     )
     return response
