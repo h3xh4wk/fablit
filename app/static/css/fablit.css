@@ -2039,7 +2039,8 @@ ol {
 
 .guide__toc-link:focus-visible,
 .guide-figure__credit a:focus-visible,
-.guide-section a:focus-visible {
+.guide-section a:focus-visible,
+.guide-section__heading:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }

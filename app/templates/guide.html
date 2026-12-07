@@ -10,7 +10,8 @@
 {% endif %}{% endblock %}
 {% block content %}
 <article class="guide">
-  {% if return_practice or preview %}
+  {# Reading a guide is always reversible: learners return to the practice
+     they came from, and a guide opened on its own offers a working exit. #}
   <nav class="subnav" aria-label="Guide navigation">
     {% if return_practice %}
     <a href="/guides/{{ guide.slug }}/return-to-practice?practice_id={{ return_practice }}">
@@ -20,8 +21,10 @@
     {% if preview %}
     <a href="/authoring/guides/{{ guide.id }}">Back to the guide editor</a>
     {% endif %}
+    {% if not return_practice and not preview %}
+    <a href="/"><span aria-hidden="true">←</span> All activities</a>
+    {% endif %}
   </nav>
-  {% endif %}
   {% if preview %}
   <div class="validation-panel validation-panel--caution" role="status">
     <p><strong>Draft preview.</strong> This is how learners will see the guide.
@@ -62,7 +65,10 @@
       <span class="guide-section__number" aria-hidden="true">{{ "%02d"|format(loop.index) }}</span>
       {{ section.stage_label }}
     </p>
-    <h2 class="guide-section__heading" id="section-heading-{{ section.id }}">{{ section.heading }}</h2>
+    {# Focusable so a section jump continues reading from its heading rather
+       than leaving keyboard focus in the table of contents (UX-003 §4.15). #}
+    <h2 class="guide-section__heading" id="section-heading-{{ section.id }}"
+        tabindex="-1">{{ section.heading }}</h2>
     <p class="guide-section__body">{{ section.body }}</p>
 
     {% if section.questions %}
@@ -125,6 +131,8 @@
     {% endif %}
     {% if preview %}
     <p class="form-hint"><a href="/authoring/guides/{{ guide.id }}">Back to the guide editor</a></p>
+    {% elif not return_practice %}
+    <p class="form-hint"><a href="/">All activities</a></p>
     {% endif %}
   </footer>
 </article>
