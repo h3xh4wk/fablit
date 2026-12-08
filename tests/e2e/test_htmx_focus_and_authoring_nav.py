@@ -19,7 +19,14 @@ from contextlib import contextmanager
 from typing import Any
 
 import pytest
-from playwright.sync_api import Browser, Page, Route, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    Locator,
+    Page,
+    Route,
+    expect,
+    sync_playwright,
+)
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUN_BROWSER_TESTS") != "1",
@@ -165,11 +172,14 @@ def _open_first_practice(page: Page, base_url: str) -> None:
     expect(page.locator("#response")).to_be_visible()
 
 
-def _feedback_heading_in_viewport(page: Page) -> bool:
-    heading = page.get_by_role("heading", name="Something you noticed", level=1)
-    box = heading.bounding_box()
-    height = page.viewport_size["height"] if page.viewport_size else 0
-    return box is not None and box["y"] >= -1 and box["y"] < height
+def _wait_until_heading_in_viewport(page: Page, heading: Locator) -> None:
+    page.wait_for_function(
+        "heading => {"
+        "  const box = heading.getBoundingClientRect();"
+        "  return box.top >= -1 && box.top < window.innerHeight;"
+        "}",
+        arg=heading.element_handle(),
+    )
 
 
 def test_practice_feedback_focus_reveal_and_error_handling() -> None:
@@ -192,7 +202,9 @@ def test_practice_feedback_focus_reveal_and_error_handling() -> None:
             expect(feedback_heading).to_be_visible()
             expect(feedback_heading).to_be_focused()
             assert page.url == activity_url
-            assert _feedback_heading_in_viewport(page)
+            # The reveal is re-asserted on the next frame after HTMX's own
+            # boosted scroll, so wait for it instead of sampling one frame.
+            _wait_until_heading_in_viewport(page, feedback_heading)
 
             # Validation errors stay in place, keep the response, and move
             # focus to the alert without returning to the top of the page.
@@ -206,7 +218,7 @@ def test_practice_feedback_focus_reveal_and_error_handling() -> None:
             expect(alert).to_be_visible()
             expect(alert).to_be_focused()
             assert error_page.locator("#response").input_value() == "   "
-            assert error_page.evaluate("() => window.scrollY") > 0
+            error_page.wait_for_function("() => window.scrollY > 0")
         finally:
             browser.close()
 

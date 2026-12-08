@@ -135,7 +135,9 @@ def test_saved_and_failed_responses_stay_with_the_story(viewport: ViewportSize) 
             saved_card = page.locator(f"#story-{story_id}")
             expect(saved_card).to_contain_text("Saved.")
             assert "saved=" in page.url
-            assert page.evaluate("() => window.scrollY") > 0
+            # The reveal is re-asserted on the next frame after HTMX's own
+            # boosted scroll, so wait for it instead of sampling one frame.
+            page.wait_for_function("() => window.scrollY > 0")
             box = saved_card.bounding_box()
             assert box is not None
             assert box["y"] < viewport["height"]
@@ -158,7 +160,7 @@ def test_saved_and_failed_responses_stay_with_the_story(viewport: ViewportSize) 
             details = error_card.locator("details.story-response")
             expect(details).to_have_attribute("open", "")
             assert error_card.locator("textarea").input_value() == "   "
-            assert error_page.evaluate("() => window.scrollY") > 0
+            error_page.wait_for_function("() => window.scrollY > 0")
             error_box = error_card.bounding_box()
             assert error_box is not None
             assert error_box["y"] < viewport["height"]

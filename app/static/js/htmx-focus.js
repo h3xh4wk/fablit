@@ -17,9 +17,11 @@
  *   the nearest edge rather than jumping the page to the top. This is used by
  *   the in-place practice feedback handoff (#202) and by the saved story
  *   response in a boosted body swap (#212).
- * - The reveal is applied on the next frame. ``htmx:afterSettle`` is
- *   dispatched before HTMX applies its own boost scroll (``show: top``), so
- *   revealing synchronously would be undone by that reset.
+ * - The reveal runs immediately and is repeated on the next frame. A
+ *   synchronous scroll keeps the reveal observable as soon as focus moves;
+ *   the frame re-check restores it because ``htmx:afterSettle`` is dispatched
+ *   before HTMX applies its own boost scroll (``show: top``), which would
+ *   otherwise undo it. Re-revealing an element already in view is a no-op.
  */
 (() => {
   "use strict";
@@ -58,12 +60,14 @@
 
   function revealElement(element) {
     const reveal = () => {
+      if (!element.isConnected) return;
       try {
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
       } catch (_error) {
         element.scrollIntoView();
       }
     };
+    reveal();
     if (typeof window.requestAnimationFrame === "function") {
       window.requestAnimationFrame(reveal);
     } else {
