@@ -78,9 +78,12 @@
       <a href="/authoring/pulse">review the sources and the last batch result</a>
       on the Pulse page.
     </p>
+    {# The response is the Pulse page, so the address bar has to become the
+       Pulse page too: a refresh and Back then match what is on screen (F-11). #}
     <form method="post" action="/authoring/pulse/curate"
           hx-post="/authoring/pulse/curate"
           hx-target="#main" hx-select="#main" hx-swap="outerHTML"
+          hx-push-url="/authoring/pulse"
           hx-sync="this:drop" hx-disabled-elt="find button">
       <p class="form-actions">
         <button type="submit" class="button button--secondary">
@@ -103,6 +106,9 @@
 
     <form method="post" action="/authoring/generate"
           hx-disabled-elt="find button" hx-sync="this:drop">
+      {# Keep the queue filter the author was working in when a draft or a
+         generation re-renders this page (F-10). #}
+      <input type="hidden" name="stage" value="{{ queue.selected }}">
       <fieldset class="form-draft">
         <legend class="form-section__legend">Help me write the brief</legend>
         <p class="form-section__intro">

@@ -10,11 +10,17 @@
  * changing the restored scroll, and the target is only revealed when it falls
  * outside the viewport. This is not a generic scroll-restoration script
  * (UX-003 §6, F-01).
+ *
+ * The candidate page receives the same `data-editor-focus` for the outcome of
+ * a save, and remembers which of its disclosures (`data-disclosure-id`) were
+ * open, so a save returns the author to the same working context instead of a
+ * collapsed section (UX-003 F-13).
  */
 (() => {
   "use strict";
 
   const candidateKey = "fablit-authoring-candidate-scroll";
+  const candidateDisclosureKey = "fablit-authoring-candidate-disclosures";
   const guideKey = "fablit-authoring-guide-scroll";
 
   const candidateId = (path) =>
@@ -66,10 +72,32 @@
     remember(candidateKey, { candidateId: id, scrollY: window.scrollY });
   }
 
+  function rememberCandidateDisclosures() {
+    const id = candidateId(window.location.pathname);
+    if (!id) return;
+    const open = Array.from(
+      document.querySelectorAll("details[data-disclosure-id][open]"),
+    ).map((element) => element.getAttribute("data-disclosure-id"));
+    remember(candidateDisclosureKey, { candidateId: id, open });
+  }
+
+  function restoreCandidateDisclosures(id) {
+    const saved = take(candidateDisclosureKey);
+    if (!saved || saved.candidateId !== id || !Array.isArray(saved.open)) return;
+    for (const name of saved.open) {
+      const element = document.querySelector(
+        `details[data-disclosure-id="${name}"]`,
+      );
+      if (element instanceof HTMLDetailsElement) element.open = true;
+    }
+  }
+
   function restoreCandidatePosition() {
     const id = candidateId(window.location.pathname);
     if (!id) return;
+    restoreCandidateDisclosures(id);
     scrollToSaved(take(candidateKey), id, "candidateId");
+    focusStoredTarget();
   }
 
   function rememberGuidePosition() {
@@ -112,12 +140,7 @@
     }
   }
 
-  function restoreGuidePosition() {
-    const id = guideEditorId(window.location.pathname);
-    if (!id) return;
-
-    scrollToSaved(take(guideKey), id, "guideId");
-
+  function focusStoredTarget() {
     const root = document.querySelector("[data-editor-focus]");
     const targetId = root ? root.getAttribute("data-editor-focus") : "";
     const target = targetId ? document.getElementById(targetId) : null;
@@ -127,6 +150,14 @@
       focusTarget(target);
       revealTarget(target);
     });
+  }
+
+  function restoreGuidePosition() {
+    const id = guideEditorId(window.location.pathname);
+    if (!id) return;
+
+    scrollToSaved(take(guideKey), id, "guideId");
+    focusStoredTarget();
   }
 
   function restoreAll() {
@@ -139,6 +170,7 @@
     (event) => {
       if (!(event.target instanceof HTMLFormElement)) return;
       rememberCandidatePosition();
+      rememberCandidateDisclosures();
       rememberGuidePosition();
     },
     true,
