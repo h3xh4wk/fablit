@@ -181,6 +181,22 @@ class PracticeHistoryEntry:
 
 
 @dataclass(frozen=True)
+class PracticeHistoryGroup:
+    """Completed practice grouped under one calendar month (SPEC-046 §4.4).
+
+    SPEC-046 Slice 4 asks for lightweight grouping so a learner can find a
+    recent completion without reading the whole list. Grouping is a plain
+    server-side arrangement of the same entries: the month label is derived
+    from ``completed_at``, never from learner behaviour, and the group carries
+    no count, progress, or achievement meaning.
+    """
+
+    key: str  #: stable, URL-safe anchor identity, e.g. "2026-12"
+    label: str  #: human label, e.g. "December 2026"
+    entries: tuple[PracticeHistoryEntry, ...]
+
+
+@dataclass(frozen=True)
 class PracticeHistoryView:
     """The learner's practice history list (SPEC-021 §8).
 
@@ -188,10 +204,14 @@ class PracticeHistoryView:
     recently?" Recent completed practice appears first.
 
     Empty history is valid when the learner has no completed practice yet.
+    ``groups`` is the same newest-first sequence arranged by calendar month
+    (SPEC-046 §4.4); ``entries`` stays flat for export and callers that only
+    need the sequence.
     """
 
     entries: tuple[PracticeHistoryEntry, ...]
     is_empty: bool
+    groups: tuple[PracticeHistoryGroup, ...] = ()
 
 
 @dataclass(frozen=True)

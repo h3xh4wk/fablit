@@ -8,6 +8,7 @@ still completing successfully (SPEC-021 §19 "Web/UI Tests").
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -113,6 +114,33 @@ def test_completed_practices_appear_in_chronological_order() -> None:
     assert second_position != -1
     # Recent completed practice appears first (§8).
     assert second_position < first_position
+
+
+def test_history_groups_entries_by_month_and_keeps_review_links() -> None:
+    """SPEC-046 §4.4: month groups replace the flat list without losing entries."""
+    with _history_client() as client:
+        first_href = _complete_first_practice(client, "First attempt response.")
+        second_href = _complete_first_practice(client, "Second attempt response.")
+        history = client.get("/history")
+
+    html = history.text
+    headings = re.findall(
+        r'<h2 class="history__group-heading" id="history-group-(\d{4}-\d{2})">'
+        r"([^<]+)</h2>",
+        html,
+    )
+    # Both completions happen now, so they share one month group.
+    assert len(headings) == 1
+    key, label = headings[0]
+    assert re.fullmatch(r"[A-Z][a-z]+ \d{4}", label)
+    assert label.endswith(key.split("-")[0])
+    # Entries stay h3 under the group heading and still open their own review.
+    assert html.count('<h3 class="history__title">') == 2
+    assert f'href="{first_href}"' in html
+    assert f'href="{second_href}"' in html
+    assert html.index("Second attempt response.") < html.index(
+        "First attempt response."
+    )
 
 
 def test_history_does_not_introduce_progress_or_scores() -> None:

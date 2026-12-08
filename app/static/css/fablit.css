@@ -754,6 +754,29 @@ ol {
   margin-bottom: var(--space-8);
 }
 
+/* SPEC-046 §4.4: completed practice is grouped by calendar month so a learner
+   can find a recent completion by scanning group headings, not every row.
+   Grouping is server-rendered: no filters, counts, or client state. */
+.history__group + .history__group {
+  margin-top: var(--space-6);
+}
+
+/* The group's own spacing separates months; the list keeps its trailing
+   margin only when it is not the last thing inside a group. */
+.history__group .history__list {
+  margin-bottom: 0;
+}
+
+.history__group-heading {
+  font-family: var(--font-display);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: var(--leading-tight);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-rule);
+}
+
 /* --------------------------------------------------------------------------
    Practice mode choice (SPEC-022 §7)
 
@@ -994,6 +1017,29 @@ ol {
      pushing them below the first screen (SPEC-046 F-18). */
   .card__preview {
     order: 1;
+  }
+
+  /* History rows: stack the title and date, let the date wrap, and tighten
+     the row so more completions are visible per screen (SPEC-046 §4.4). */
+  .history__link {
+    padding: var(--space-4);
+  }
+
+  .history__heading {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .history__date {
+    white-space: normal;
+  }
+
+  .history__preview {
+    margin-top: var(--space-1);
+  }
+
+  .history__action {
+    margin-top: var(--space-2);
   }
 }
 
