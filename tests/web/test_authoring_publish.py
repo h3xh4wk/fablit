@@ -363,7 +363,7 @@ def test_hand_authored_practices_are_unchanged_by_publication() -> None:
 
     after = _activity_hrefs(client.get("/").text)
 
-    assert after[: len(seeded)] == seeded
+    assert after[1:] == seeded
     assert len(after) == len(seeded) + 1
 
 

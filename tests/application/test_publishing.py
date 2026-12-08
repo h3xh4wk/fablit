@@ -564,7 +564,7 @@ def test_published_practice_appears_in_the_learner_dashboard() -> None:
 
     titles = _dashboard_titles(application)
     assert record.activity.title in titles
-    assert titles[-1] == record.activity.title  # published content sorts last
+    assert titles[0] == record.activity.title  # published content sorts first
 
 
 def test_application_built_before_publishing_reconciles_on_the_next_call() -> None:
@@ -676,7 +676,7 @@ def test_publishing_does_not_expose_authoring_provenance_to_learners() -> None:
     record = _publish(candidate_id, authoring, InMemoryPublishedPracticeStore())
     application, _ = _application(publications=(record,))
 
-    summary = application.get_dashboard().activities[-1]
+    summary = application.get_dashboard().activities[0]
     rendered = f"{summary.title} {summary.description} {summary.skills}"
 
     assert str(candidate_id) not in rendered
