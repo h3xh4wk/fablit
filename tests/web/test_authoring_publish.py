@@ -35,6 +35,16 @@ HTMX_HEADERS = {**HEADERS, "Accept": "*/*", "HX-Request": "true"}
 TITLE = "Evidence-based observation practice"
 DESCRIPTION = "Practise separating what is visible from what is inferred."
 
+
+def _card_headings(html: str) -> list[str]:
+    """Activity card headings on a discovery page.
+
+    Titles also appear in each card link's accessible name (SPEC-046 F-18),
+    so uniqueness is asserted on the visible heading rather than raw text.
+    """
+    return re.findall(r'<h2 class="card__title">([^<]+)</h2>', html)
+
+
 BRIEF = {
     "practice_area": "Visual analysis",
     "learner_context": "A learner practising close observation.",
@@ -340,7 +350,7 @@ def test_authorised_author_can_publish_and_learner_discovers_it() -> None:
     assert TITLE in dashboard.text
     assert DESCRIPTION in dashboard.text
     assert TITLE in modes.text
-    assert dashboard.text.count(TITLE) == 1
+    assert _card_headings(dashboard.text).count(TITLE) == 1
     assert str(payload["activity_id"]) in dashboard.text
 
 
@@ -433,7 +443,7 @@ def test_repeated_publish_is_idempotent_and_never_duplicates() -> None:
 
     assert first["activity_id"] == second["activity_id"]
     dashboard = client.get("/")
-    assert dashboard.text.count(TITLE) == 1
+    assert _card_headings(dashboard.text).count(TITLE) == 1
     listed = client.get("/authoring/candidates", headers=JSON_HEADERS).json()
     publications = [
         item["publication"]
@@ -475,7 +485,7 @@ def test_edit_after_approval_blocks_publish_and_keeps_published_content() -> Non
 
     dashboard = client.get("/")
     assert "Edited after publication" in dashboard.text
-    assert dashboard.text.count("Edited after publication") == 1
+    assert _card_headings(dashboard.text).count("Edited after publication") == 1
     assert TITLE not in dashboard.text
 
 
@@ -537,7 +547,7 @@ def test_republish_after_withdrawal_restores_the_same_practice() -> None:
 
     assert restored["activity_id"] == first["activity_id"]
     dashboard = client.get("/")
-    assert dashboard.text.count(TITLE) == 1
+    assert _card_headings(dashboard.text).count(TITLE) == 1
 
 
 # --- Failure handling (SPEC-035 §9) ------------------------------------------

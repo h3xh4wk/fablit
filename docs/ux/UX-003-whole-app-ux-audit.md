@@ -302,18 +302,21 @@ a field does not apply rather than omitted.
 - **Content hierarchy:** Display heading, lede, two quiet invitations, then the card
   grid (image, title, "Practised" cue, description, skills, action). The next useful
   action is the first card's Explore link.
-- **States:** No loading state (server-rendered). Empty state is not rendered: with no
-  activities the grid would be empty (demo content normally prevents this). Error state
-  for an unhandled failure uses the learner error page. No success/validation state.
+- **States:** No loading state (server-rendered). Empty state *(resolved in Slice 3 /
+  #210)*: with no activities the grid is replaced by the shared empty panel, "Nothing
+  here yet", a short explanation, and a "Request a practice" action. Error state for an
+  unhandled failure uses the learner error page. No success/validation state.
 - **Responsive:** One column below 40rem, auto-fit cards at ≥40rem. Card image is
-  full-width and `height: auto`. Header nav wraps.
-- **Accessibility:** Single h1; cards are list items with h2 titles; Explore links have
-  accessible names; preview images use the activity alt text. Card is not a link, so
-  focus is limited to the Explore link.
+  full-width and `height: auto`; below 40rem it follows the card's text and Explore link
+  so the next action stays on the first screen. Header nav wraps.
+- **Accessibility:** Single h1; cards are list items with h2 titles; preview images use
+  the activity alt text. Card is not a link, so focus is limited to the Explore link,
+  whose accessible name now includes the activity ("Explore {title}"). The card lifts on
+  hover and on focus-within, matching the keyboard affordance.
 - **Scroll and focus:** Boosted page navigation starts at top. No in-page dynamic
   updates. Returning from History/completion via boosted links starts at top.
-- **Findings:** F-18 (no empty state; low impact), F-20 (boosted navigation focus
-  resets to document). Card affordance is otherwise clear.
+- **Findings:** F-18 (no empty state; low impact) — resolved in Slice 3 / #210. F-20
+  (boosted navigation focus resets to document) remains resolved by #197.
 
 ### 4.2 Practice mode choice — `GET /practice`
 
@@ -326,8 +329,10 @@ a field does not apply rather than omitted.
   skip to Explore. Destructive — none.
 - **Content hierarchy:** Question heading, lede, mode list (label, description, effort
   guidance, Begin), then the request invitation and skip link. No mode is preselected.
-- **States:** No loading/empty/error state in the template; modes come from
-  configuration. Server errors use the learner error page.
+- **States:** Empty state *(resolved in Slice 3 / #210)*: when the configuration
+  supplies no modes the list is replaced by the shared empty panel, "No practice shapes
+  just now", with "Go to explore" and the existing request and skip links. No loading
+  state; server errors use the learner error page.
 - **Responsive:** Single column; two-column auto-fit at ≥40rem. Mode option is a full
   card-shaped link with a large target.
 - **Accessibility:** The whole option is a link, so the label, description, and effort
@@ -346,7 +351,8 @@ a field does not apply rather than omitted.
   Explore. Destructive — none.
 - **Content hierarchy:** Back subnav, mode label/description/effort, then activity
   cards or the empty panel.
-- **States:** Empty state present ("Nothing here yet") with a link to Explore. No
+- **States:** Empty state present ("Nothing here yet") with a link to Explore, using
+  the shared `.empty-panel` pattern that the dashboard and mode chooser now reuse. No
   loading state. Unknown mode renders the learner error page. No success/validation
   state.
 - **Responsive:** Shared card grid: one column, auto-fit at ≥40rem. Empty panel is
@@ -354,8 +360,8 @@ a field does not apply rather than omitted.
 - **Accessibility:** Back link has an aria-label on its nav; activity cards match the
   dashboard pattern. Empty panel has an h2 and explanatory text plus a clear action.
 - **Scroll and focus:** Boosted navigation to top; no local updates.
-- **Findings:** No unique finding. The empty state is a useful reference pattern for
-  F-18.
+- **Findings:** No unique finding. The empty state is the shared reference pattern
+  reused for F-18 in Slice 3 / #210.
 
 ### 4.4 Practice request composer — `GET` and `POST /practice/request`
 
@@ -980,7 +986,7 @@ scroll/focus issues come before cosmetic polish.
 | F-15 | The guide editor is one very long page with no outline, section navigation, or compact section summary. *(Resolved in Slice 8 / #215: compact outline with jump links and per-section summaries.)* | Resolved (#215) | P2 | `/authoring/guides/{id}` |
 | F-16 | Terminal Pulse job status triggers a full `window.location.reload()`, returning the author to the top; the final report can be below the fold. | UR | P2 | `/authoring/pulse` |
 | F-17 | AI brief draft assumptions/warnings are rendered in a caution panel without a live role; draft completion has no status announcement. *(Resolved in Slice 1 / #197: caution panel carries `role="status"` and `.authoring-outcome` carries `data-focus-target role="status"`.)* | Resolved (#197) | P3 | `/authoring` |
-| F-18 | Dashboard and mode-choice pages have no empty state if no activities are available (demo content normally prevents this). | OP / UC | P3 | `/`, `/practice` |
+| F-18 | Dashboard and mode-choice pages have no empty state if no activities are available (demo content normally prevents this). *(Resolved in Slice 3 / #210: both surfaces render the shared empty panel with an explicit next action, and the mobile card keeps its Explore link above the preview image. Verified in Chromium at 390×844 and 1280×800.)* | Resolved (#210) | P3 | `/`, `/practice` |
 | F-19 | History is a single undifferentiated list with no grouping or filters as it grows; review has only History/Explore exits. | OP / UC | P3 | `/history` |
 | F-20 | Boosted page navigation and boosted error swaps remove the focused element and do not move focus to the new page's h1/main; keyboard and screen-reader users may lose their place. *(Resolved in Slice 1 / #197 via `app/static/js/htmx-focus.js` and `[data-focus-target]` markers.)* | Resolved (#197) | P1 | Shared shell, all pages |
 | F-21 | The review sketch image uses a generic alt text ("Uploaded sketch for this practice.") rather than describing the image. | OP | P3 | `/history/{completion_id}` |
@@ -1073,7 +1079,7 @@ visible; back/forward behaviour is documented and tested.
 - Web tests cover the action markup, optional copy, Continue, and empty/whitespace
   Skip; an opt-in Playwright test runs both paths at a mobile viewport.
 
-### Slice 3 — Discovery and practice selection clarity
+### Slice 3 — Discovery and practice selection clarity (Implemented in #210)
 
 **Covers:** F-18 and card affordance observations.
 **SPEC-046:** §4.2, §6.3.
@@ -1082,6 +1088,24 @@ affordance unambiguous without turning the whole card into a control if that har
 screen-reader semantics, and keep the next action first on narrow screens. Acceptance:
 dashboard and mode pages remain understandable with zero activities and on a 390px
 viewport.
+
+**Implemented (#210):**
+- The shared `.empty-panel` (promoted from the mode-activities reference state) now
+  serves all three discovery surfaces. The dashboard renders "Nothing here yet" plus a
+  "Request a practice" action instead of a bare grid, and the mode chooser renders "No
+  practice shapes just now" with "Go to explore"; both keep their other invitations.
+- Empty states are template decisions over the existing views, so no view-model, route,
+  or catalogue rules changed.
+- The card keeps its named Explore link as the only control, so list-item and heading
+  semantics are untouched. Its accessible name now includes the activity
+  (`aria-label="Explore {title}"`), and the card lifts on `:focus-within` as well as
+  hover, with the action underlined in both states.
+- Below 40rem the preview image follows the card's text and action, so the first card's
+  Explore link is on the first screen at 390×844 (measured at y=692 after the change,
+  previously y=923).
+- Web tests cover both empty states and their next actions, the absence of a bare grid,
+  learner-safe copy, and the per-activity accessible names. Rendered pages were checked
+  in Chromium at 390×844 and 1280×800.
 
 ### Slice 4 — History and review scanning
 

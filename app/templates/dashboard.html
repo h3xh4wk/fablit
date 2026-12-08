@@ -9,6 +9,7 @@
     <span aria-hidden="true">·</span>
     Want something specific? <a href="/practice/request">Request a practice</a>
   </p>
+  {% if view.activities %}
   <ul class="card-grid">
     {% for activity in view.activities %}
     <li class="card">
@@ -26,10 +27,19 @@
       <p class="card__invitation">{{ activity.description }}</p>
       <div class="card__footer">
         <p class="card__skill">{{ activity.skills|join(", ") }}</p>
-        <a class="card__action" href="/activities/{{ activity.id }}/intention">Explore <span aria-hidden="true">→</span></a>
+        <a class="card__action" href="/activities/{{ activity.id }}/intention" aria-label="Explore {{ activity.title }}">Explore <span aria-hidden="true">→</span></a>
       </div>
     </li>
     {% endfor %}
   </ul>
+  {% else %}
+  <div class="empty-panel">
+    <h2 class="history__empty-title">Nothing here yet</h2>
+    <p class="history__empty-note">There aren't any practices to explore just now. You can request something specific and it will appear here for you.</p>
+    <p class="form-actions">
+      <a class="button" href="/practice/request">Request a practice <span aria-hidden="true">→</span></a>
+    </p>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}
