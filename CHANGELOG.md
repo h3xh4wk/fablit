@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SPEC-046 (Slice 9) — Cross-device and regression hardening**: no UX-003 scroll, navigation, or focus finding rests on code inspection alone.
+  - **New browser regressions:** `tests/e2e/test_ux_regression_hardening.py` covers Back/Forward URL-and-content agreement (S2) at 390×844, 768×1024, and 1280×800; Pulse filter navigation from mid-feed (S7) at the same widths; mobile reflow with the writing fields focused (S20) at 390×844 and 360×800; keyboard operation of Pulse composers and filters (S21); and reduced motion plus 200%-zoom reflow (S22).
+  - **Recorded manual checks:** touch-target sizes, keyboard traversal into the candidate reject confirmation, the saved-as-revision `role="status"` outcome and its focus, guide-editor reorder/remove focus targets, and reduced-motion durations are recorded with measured values in UX-003 §8.
+  - **Audit corrected:** `docs/ux/UX-003-whole-app-ux-audit.md` now records the real verification environment, marks the findings that were already fixed (F-03, F-04, F-08, F-09) with their slices, and leaves F-05 (in-place feedback URL/history) and F-16 (Pulse terminal reload) open instead of implying they were cleared.
+  - **No application behaviour changed:** the slice adds tests and documentation only, and the browser suite remains opt-in locally and required in the CI `browser` job. See issue [#216](https://github.com/h3xh4wk/fablit/issues/216).
+
 - **SPEC-046 (Slice 7) — Authoring workspace and candidate review continuity**: an author can draft, generate, filter, and act on a candidate without losing working context or ending up on a URL that does not match the page.
   - **Queue stage survives actions:** the brief form carries the active candidate-queue filter as a hidden `stage` field, and the draft and generation failure renders read it back, so the filter, the rendered rows, and the URL agree instead of resetting to "All" (F-10).
   - **Curation URL matches content:** starting "Curate this week's news" from `/authoring` still swaps in the Pulse page, but now pushes `/authoring/pulse`, so Back, Forward, and refresh show the page the address bar names; the job is persisted server-side, so refresh keeps the accepted run (F-11).

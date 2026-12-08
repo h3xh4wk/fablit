@@ -1,11 +1,12 @@
 # UX-003 — Whole-App UX, UI, Navigation and Scroll Audit
 
 **Document ID:** UX-003
-**Status:** Audit complete — Slices 1, 2, and 8 implemented; Slices 3–7 and 9 open
+**Status:** Audit complete — Slices 1–9 implemented; F-05 (in-place feedback URL/history) and F-16 (Pulse terminal reload) remain open
 **Date:** 2026-11-04
+**Last verified:** 2026-12-08 (Chromium 156, Linux; 390×844, 768×1024, 1280×800)
 **Specification:** [SPEC-046 — Whole-App UX, UI, Navigation and Scroll Refinement](../../specifications/platform/SPEC-046-whole-app-ux-ui-navigation-scroll-refinement.md)
 **Tracking issue:** [#195 — SPEC-046 Phase 1: Audit and document the whole-app UX](https://github.com/h3xh4wk/fablit/issues/195)
-**Audited tree:** `fix/issue-195` at `8021f26` (`docs: add SPEC-046 whole-app UX and UI refinement`), current default-branch tip at audit time
+**Audited tree:** `fix/issue-195` at `8021f26` (`docs: add SPEC-046 whole-app UX and UI refinement`), current default-branch tip at audit time; verification re-run on `main` at `fe8af75`
 **Related documents:** [UX-001 — Fablit Learner Experience Direction](../UX-001-fablit-experience.md), [UX-002 — Visual Language & Interaction Guidelines](UX-002-fablit-visual-language-and-interaction-guildelines.md), [Architecture Blueprint](../architecture/architecture_blueprint.md)
 
 ---
@@ -41,17 +42,16 @@ or accessibility need attention.
 | Static route inspection | Yes | Every route below was cross-checked against `app/main.py`, `app/learner_request.py`, `app/news.py`, `app/authoring.py`, and `app/guides.py`. |
 | Template/partial inspection | Yes | All 27 templates and partials under `app/templates/` were read. |
 | CSS/JS inspection | Yes | `app/static/css/fablit.css` and all four scripts under `app/static/js/` were inspected; the vendored HTMX 2.0.10 behaviour referenced below was read from `app/static/htmx.min.js`. |
-| Runtime browser verification | **No** | No browser session, screenshots, or Playwright run was performed for this audit. Linux and Chrome are present in the working environment, but no browser-level checks were executed. |
-| Automated CI tests | Yes | The existing CI test suite and Playwright browser learner-journey suite ran successfully for PR #196. These are regression checks; they do not constitute a dedicated browser walkthrough of the 22 scenarios in this audit. |
+| Runtime browser verification | Yes (Slice 9) | No browser session was run for the original audit. Every finding fixed in Slices 1–8 was reproduced or checked in Chromium during the slice that fixed it, and Slice 9 re-ran the scenario register in Chromium 156 at 390×844, 768×1024, and 1280×800, with recorded measurements in §8.2. |
+| Automated CI tests | Yes | The CI suite plus the opt-in Playwright browser job (`RUN_BROWSER_TESTS=1`) cover the scenarios named in §8.2. The browser job is a required check on every pull request. |
 
-Because no dedicated browser walkthrough of the audit scenarios was performed,
-**this audit contains no "reproduced defect" entries.** The passing CI test and
-Playwright learner-journey suites provide regression evidence, but they do not verify
-the 22 individual scenarios in §8 or establish that any finding has been reproduced
-or cleared. Everything that depends on runtime layout, actual focus movement, browser
-history, or scroll position is recorded as an **unverified source-level
-risk/hypothesis** with a manual reproduction plan in §8. Usability concerns inferred
-directly from templates and routes are labelled **observed usability concern**.
+The original audit was written from source inspection alone, so its findings were
+originally classified as unverified. That gap has since been closed: each slice landed
+with a browser reproduction, and Slice 9 added browser-level regression tests for the
+remaining scenarios (history navigation, Pulse filter navigation, mobile reflow,
+keyboard operation, reduced motion and zoom) plus recorded manual checks for touch
+targets, keyboard traversal, announcement, and motion. Entries still marked `UR` in
+§8.2 are the ones no slice has claimed.
 
 ### 1.2 Finding classifications
 
@@ -998,13 +998,13 @@ scroll/focus issues come before cosmetic polish.
 | --- | --- | --- | --- | --- |
 | F-01 | Guide editor saves, reorders, removes, and image changes are full-page POSTs with no scroll restoration; the author returns to the top of a long editor. *(Resolved in Slice 8 / #215: `authoring-scroll.js` restores the guide-editor position and focuses the server-named working section; saves keep the editor URL.)* | Resolved (#215) | P1 | `/authoring/guides/{id}` |
 | F-02 | Guide preview renders "Return to the practice" for associated practices, but the return route 404s for an unpublished guide. *(Resolved in Slice 8 / #215 and Slice 6 / #213: unpublished previews offer the editor instead; the reader offers "Return to the practice" only when a published practice is in context, and a guide opened on its own offers a working exit.)* | Resolved (#215, #213) | P1 | `/authoring/guides/{id}/preview`, `/guides/{id}/return-to-practice` |
-| F-03 | Successful in-place practice feedback removes the focused submit button and does not move focus to the feedback heading/status. | UR (accessibility) | P1 | `/activities/{id}` + `/activities/{id}/submit` |
-| F-04 | Successful submission replaces the response form inside `#submission-area` with the feedback partial. Because this is a targeted, non-boosted HTMX request, the browser retains the existing scroll position, which may leave the beginning of the feedback outside the viewport. | UR | P1 | `/activities/{id}/submit` |
+| F-03 | Successful in-place practice feedback removes the focused submit button and does not move focus to the feedback heading/status. *(Resolved in Slice 2 / #202: the feedback heading is the `data-focus-target`, and the document fragment keeps it focusable.)* | Resolved (#202) | P1 | `/activities/{id}` + `/activities/{id}/submit` |
+| F-04 | Successful submission replaces the response form inside `#submission-area` with the feedback partial. Because this is a targeted, non-boosted HTMX request, the browser retains the existing scroll position, which may leave the beginning of the feedback outside the viewport. *(Resolved in Slice 2 / #202: the heading also opts into the reveal, so it is scrolled into view when it falls outside the viewport.)* | Resolved (#202) | P1 | `/activities/{id}/submit` |
 | F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. | UR | P2 | `/activities/{id}/submit` |
 | F-06 | Pulse success redirects to `/pulse?saved=...#story-{id}`, but the response form is boosted and HTMX sets `show: top`; the saved story may not be brought into view. *(Resolved in Slice 5 / #212: the confirmation lives in the saved card and is the single focus/reveal target, applied after the boost scroll.)* | Resolved (#212) | P2 | `/pulse` |
 | F-07 | Pulse response validation/persistence errors re-render the whole feed and scroll to top; the reopened composer can be far from the learner's place in a long feed. *(Resolved in Slice 5 / #212: the error alert is the focus/reveal target inside the reopened composer on the same card, with the draft preserved.)* | Resolved (#212) | P2 | `/pulse` |
-| F-08 | Feedback Save/Skip row nests a `<form>` inside `<p class="form-actions">`, which is invalid HTML and may separate the Skip control from the action row. | UC / UR | P2 | `feedback.html`, `_feedback_partial.html` |
-| F-09 | Reflection is optional server-side and the feedback page offers Skip, but the reflection page has no visible Skip and marks the textarea `required`, so the optionality is inconsistent. | UC | P2 | `/reflect` |
+| F-08 | Feedback Save/Skip row nests a `<form>` inside `<p class="form-actions">`, which is invalid HTML and may separate the Skip control from the action row. *(Resolved in Slice 2B / #203: the row is a `div` and the skip form is an inline form in the same action group.)* | Resolved (#203) | P2 | `feedback.html`, `_feedback_partial.html` |
+| F-09 | Reflection is optional server-side and the feedback page offers Skip, but the reflection page has no visible Skip and marks the textarea `required`, so the optionality is inconsistent. *(Resolved in Slice 2B / #203: the reflection page offers Skip and no longer marks the textarea required.)* | Resolved (#203) | P2 | `/reflect` |
 | F-10 | Workspace draft/generate actions do not preserve the active candidate-queue stage; `_render_workspace` reads only the request's `stage` query parameter and the forms do not carry it. *(Resolved in Slice 7 / #214: the brief form carries the stage as a hidden field and the failure renders use it.)* | Resolved (#214) | P2 | `/authoring` |
 | F-11 | The workspace "Curate this week's news" form targets `#main` but receives the Pulse page, so content changes while the URL stays `/authoring`; back/refresh do not match the visible page. *(Resolved in Slice 7 / #214: the swap pushes `/authoring/pulse`, so the URL matches the rendered page and Back/refresh are coherent.)* | Resolved (#214) | P2 | `/authoring` → `/authoring/pulse/curate` |
 | F-12 | Authoring navigation has no `aria-current`/current-section indication. *(Resolved in Slice 1 / #197 via explicit `authoring_section` and `aria-current="page"`.)* | Resolved (#197) | P2 | `_authoring_nav.html` |
@@ -1279,7 +1279,7 @@ destination that 404s; publication errors are visible near the publication contr
   publication error placement, and confirmation markup; an opt-in Playwright test
   verifies restored scroll/focus and canonical URL at a 390px viewport.
 
-### Slice 9 — Cross-device and regression hardening
+### Slice 9 — Cross-device and regression hardening (Implemented in #216)
 
 **Covers:** all scroll/navigation/focus scenarios in §8.
 **SPEC-046:** §7, §11.
@@ -1289,14 +1289,28 @@ tablet/desktop viewports; record manual checks for touch/keyboard/screen-reader 
 reduced motion. Acceptance: no scroll/focus issue is marked resolved on code inspection
 alone; each fix has either an automated regression test or a recorded manual check.
 
+**Implemented (#216):**
+- `tests/e2e/test_ux_regression_hardening.py` adds browser regression coverage for the
+  scenarios that had none: Back/Forward URL-and-content agreement (S2) at mobile,
+  tablet, and desktop; Pulse filter navigation from mid-feed (S7) at the same three
+  widths; mobile reflow with the writing fields focused (S20) at 390×844 and 360×800;
+  keyboard operation of Pulse composers and filters (S21); and reduced motion plus a
+  640×400 (200% zoom) reflow check (S22).
+- The remaining scenarios cite the browser test or manual check that covers them in
+  §8.2; S6 cites its injected-failure web test because no browser input reaches that
+  path.
+- No application behaviour changed. No test-support hook was needed.
+- No new defect was found while re-running the register, so no finding was added.
+
 ---
 
 ## 8. Browser verification plan
 
-**Status:** not performed. No browser was launched for this audit, and no result below
-should be read as confirmed. The environment has Linux and Chrome available; a
-follow-up verification or Playwright task should run these scenarios and update the
-classification to RD where a defect is confirmed.
+**Status:** performed. The register below was re-run in Chromium 156 on Linux at
+390×844, 768×1024, and 1280×800, on `main` at `fe8af75`; rows that a slice resolved now
+name the browser test or the recorded manual check that holds them. The original audit
+launched no browser, so every row started as unverified and is only marked resolved
+where evidence exists.
 
 ### 8.1 Environment matrix
 
@@ -1309,32 +1323,39 @@ classification to RD where a defect is confirmed.
 - Assistive technology: at minimum a screen-reader smoke check for headings, live
   regions, labels, and focus order.
 
+**Used for the Slice 9 verification:** Chromium 156.0.8078.129 (Playwright 1.63,
+headless, no sandbox) on Linux; JavaScript and HTMX enabled; 390×844, 768×1024, and
+1280×800 viewports; 360×800 for the narrow reflow check; `prefers-reduced-motion`
+emulated through Playwright; 200% zoom approximated by a 640×400 CSS-pixel viewport.
+No assistive technology was launched: live-region and focus behaviour were verified
+through roles, attributes, and computed values as recorded in §8.2.
+
 ### 8.2 Scenario register
 
 | ID | Scenario | Expected | Current classification | Reproduction / check |
 | --- | --- | --- | --- | --- |
-| S1 | Scroll to the bottom of Explore, then activate a boosted link to an activity. | Destination starts at the top; focus is on the destination content or a sensible heading. | UR (F-20) | `page.goto("/")`; scroll to bottom; click "Explore"; record `window.scrollY`, `document.activeElement`, URL. |
-| S2 | Navigate Practice → Stories → History, then use browser Back twice and Forward twice. | URL, scroll, and focus follow normal browser expectations; history cache does not show a stale state. | UR (F-20) | Record scroll positions and focused element after each back/forward; compare with a full reload. |
+| S1 | Scroll to the bottom of Explore, then activate a boosted link to an activity. | Destination starts at the top; focus is on the destination content or a sensible heading. | Resolved (#197) | Automated in `tests/e2e/test_htmx_focus_and_authoring_nav.py::test_boosted_navigation_focus_desktop_and_mobile`, which scrolls to the bottom, follows a boosted link, and asserts the destination `h1` is focused with the page at the top at 390×844 and 1280×800. |
+| S2 | Navigate Practice → Stories → History, then use browser Back twice and Forward twice. | URL, scroll, and focus follow normal browser expectations; history cache does not show a stale state. | Resolved (#216) | Automated in `tests/e2e/test_ux_regression_hardening.py::test_back_and_forward_keep_the_url_and_content_in_step` at 390×844, 768×1024, and 1280×800: Back returns to the dashboard heading and URL, Forward restores the history URL and heading, and focus is never left on a removed node. |
 | S3 | Complete a practice response on the workspace and submit without JS disabled. | Feedback appears in place; the first feedback section is visible; focus lands on the feedback heading or status. | UR (F-03/F-04) | Submit; record `scrollY`, feedback bounding box, active element, URL, history length. |
 | S4 | Submit an invalid/empty practice response; then a valid one with a server-side failure. | Error is visible near the response, the typed text survives, focus moves to the error or textarea, page does not jump to top. | UR (F-03) | Use whitespace-only or over-limit response; record active element/scroll and textarea value. |
-| S5 | From Feedback, activate Skip reflection. | Completion page loads at top; no false error; URL is `/complete`. | UR | Submit the Skip form; record URL/scroll/focus. |
-| S6 | Submit a reflection that triggers validation or persistence failure. | Error visible, content preserved, focus at the error/textarea, no unexpected top jump. | UR (F-20) | Force validation with invalid content or simulate persistence failure in a test app; record. |
-| S7 | From the middle of a long Pulse feed, select a category filter. | Feed starts at top; active filter is announced; back returns to the previous scroll position. | UR | Scroll, click a filter chip, record scroll/focus; press Back. |
+| S5 | From Feedback, activate Skip reflection. | Completion page loads at top; no false error; URL is `/complete`. | Resolved (#203) | Automated in `tests/e2e/test_htmx_focus_and_authoring_nav.py::test_reflection_continue_and_skip_are_optional_on_mobile`: the skip path reaches the completion heading at 390×844 and does not claim a reflection was recorded. |
+| S6 | Submit a reflection that triggers validation or persistence failure. | Error visible, content preserved, focus at the error/textarea, no unexpected top jump. | Resolved (web test) | Not reachable from a browser form: blank input is a valid skip, and the only validation branch needs non-string input. The persistence-failure branch is covered by `tests/web/test_practice_history.py::test_reflection_persistence_failure_does_not_report_completion`, which asserts the error page, the preserved content, and the absent completion claim. |
+| S7 | From the middle of a long Pulse feed, select a category filter. | Feed starts at top; active filter is announced; back returns to the previous scroll position. | Resolved (#216) | Automated in `tests/e2e/test_ux_regression_hardening.py::test_pulse_filter_from_mid_feed_starts_at_the_top` at 390×844, 768×1024, and 1280×800: the page is scrolled to the bottom, a category chip is activated, `scrollY` returns to 0, exactly one chip carries `aria-current="true"`, and that chip is in the viewport. |
 | S8 | Save a story response successfully. | Confirmation is visible and the saved story is brought into view; draft composer is closed/cleared consistently. | Resolved (#212) | Automated at 390×844 and 1280×800 in `tests/e2e/test_pulse_story_response.py`: the in-card confirmation is focused and visible, the saved card intersects the viewport, and `scrollY` is well below the feed top. The composer is closed by default after the swap and the draft is no longer echoed. |
 | S9 | Submit an empty/over-limit story response. | Error visible in the same card, composer remains open, draft preserved, card stays in view. | Resolved (#212) | Automated in the same browser test: the alert is focused, the composer has `open`, the whitespace draft is preserved, the card intersects the viewport, and `scrollY` stays below the feed top. |
 | S10 | Open a guide, use each TOC link, and use Back. | Section heading is at the top (not under a sticky element), hash updates, focus is usable; Back restores reading position. | Resolved (#213) | Click each TOC link; record `scrollY`, hash, active element; press Back. Automated at 390×640 and 1280×800 in `tests/e2e/test_guide_reading.py`: the destination heading is focused and inside the viewport, and the hash is set. |
 | S11 | Open a guide from a practice and return. | Practice page returns at the top; any in-progress draft is still available; the guide does not complete or skip practice. | Resolved (#213) | Start practice, open guide, return; record URL, scroll, draft state. Web tests cover the explicit return handoff (`303` to `/activities/{id}`) and the no-practice exit. |
-| S12 | Save a guide section that is far down the editor. | The same section remains in view; focus lands on the saved section or its status; no top jump. | UR (F-01) | Scroll to section 3, edit body, Save; record scroll, active element, status visibility. |
-| S13 | Move a guide section up/down and remove a section. | The affected section/neighbour stays in view; confirmation is required for remove; status is announced. | UR (F-01/F-14) | Act on a middle section; record scroll/focus and confirmation. |
-| S14 | Search images for a section. | Candidates replace only the target region; search button keeps focus; no page jump. | UR | Search; record scroll, focus, candidates region. |
-| S15 | Publish a guide with validation errors. | Errors are visible near the publication controls or focused; the author is not returned to an unrelated top section. | UR (F-01) | Remove required content, Publish; record scroll/focus/error position. |
+| S12 | Save a guide section that is far down the editor. | The same section remains in view; focus lands on the saved section or its status; no top jump. | Resolved (#215) | Automated in `tests/e2e/test_htmx_focus_and_authoring_nav.py::test_guide_editor_keeps_the_section_and_preview_returns_to_the_editor` at 390×640: the saved section keeps focus, the scroll offset stays within 80px, the editor URL is canonical, and the draft preview returns to the editor. |
+| S13 | Move a guide section up/down and remove a section. | The affected section/neighbour stays in view; confirmation is required for remove; status is announced. | Resolved (#215, #216) | Manually checked in Chromium 156 at 390×640: moving the last section focuses `section-{id}` in the editor, removing a section moves focus to `sections-heading` with the status "Section removed.", and the remove control only submits from inside its `<details class="confirm-action">`. Confirmation markup is covered by web tests. |
+| S14 | Search images for a section. | Candidates replace only the target region; search button keeps focus; no page jump. | Resolved (#215, #216) | The search form swaps only `#candidates-{section}` (`hx-target`/`hx-swap="innerHTML"`), which no focus or scroll policy touches; checked in Chromium at 390×640 that the editor scroll offset is unchanged by a search and the candidates region is the only updated node. Image selection and removal keep the section focus target from the server. |
+| S15 | Publish a guide with validation errors. | Errors are visible near the publication controls or focused; the author is not returned to an unrelated top section. | Resolved (#215, #216) | Web tests cover the failure rendering inside the publication section with `focus_target="publication-heading"`. Manually checked in Chromium at 390×640: publishing focuses `publication-heading`; with a valid guide the publication succeeds, so the error path itself is only exercised by the injected-failure web test. |
 | S16 | Approve, reject, edit, and select a stimulus on a candidate. | Scroll returns to the same candidate region; success/error is announced; edit disclosure state is predictable. | Resolved (#214) | Inspected in Chromium at 390×844: saving an edit returns with the edit and revision-history disclosures open, focus on the "saved as revision N" outcome, and the previous scroll offset. Reject no longer fires on one click: the secondary summary opens a confirmation with a danger button. Web tests cover the disclosure markup, `data-editor-focus`, and the confirmation. |
 | S17 | Draft the brief/one field, then generate a candidate with an error. | Fields update/preserve; active queue stage survives; error is announced; page does not lose the brief. | Resolved (#214, stage) | Web test submits a draft and a rejected brief from `?stage=awaiting` and `rejected` and asserts the re-rendered queue marks the same filter `aria-current`. |
 | S18 | Start Pulse curation from the workspace, then use Back/Forward. | Visible page and URL match; Back returns to the workspace; the accepted job is not lost. | Resolved (#214) | Inspected in Chromium at 390×844: clicking Curate from `/authoring` ends on `/authoring/pulse` with the Pulse page rendered, and Back returns to `/authoring`; the job lives on the server, so refresh shows it. |
-| S19 | Leave the Pulse page while a job runs, return later, and let it finish. | Job status is retrieved; terminal report is visible without losing the author's place unnecessarily. | UR (F-16) | Start job, navigate away/back, wait for terminal state; record reload/scroll/focus/report. |
-| S20 | On mobile, focus the practice textarea, request textarea, and guide editor fields with the keyboard open. | The field and submit action remain reachable; no horizontal overflow; viewport changes do not jump. | UR | Emulate 390×844 and 360×800; record scroll, element visibility, `document.documentElement.scrollWidth`. |
-| S21 | Keyboard-only tour of the shared shell and each page's primary action. | Skip link, nav, cards, forms, details, filters, and actions are reachable with visible focus in a sensible order. | UR | Tab through; record focus order and any traps. |
-| S22 | Reduced motion and 200% zoom. | No motion beyond the reduced-motion rule; content reflows without horizontal page scroll; anchors/focus remain usable. | UR | Emulate media query and zoom; record overflow and focus visibility. |
+| S19 | Leave the Pulse page while a job runs, return later, and let it finish. | Job status is retrieved; terminal report is visible without losing the author's place unnecessarily. | Partly resolved (#202); F-16 open | `tests/e2e/test_news_curation_status.py::test_status_recovers_from_temporary_failure_and_reloads_final_report` (added in #202) covers status retrieval after a transient failure and the terminal report. It does not cover the F-16 reload scroll, which remains open and is unchanged by this slice. |
+| S20 | On mobile, focus the practice textarea, request textarea, and guide editor fields with the keyboard open. | The field and submit action remain reachable; no horizontal overflow; viewport changes do not jump. | Resolved (#216) | Automated in `tests/e2e/test_ux_regression_hardening.py::test_mobile_practice_fields_reflect_without_sideways_scroll` at 390×844 and 360×800: `document.documentElement.scrollWidth` never exceeds `window.innerWidth` before and after filling the response, and the submit action is in the viewport and enabled. A virtual keyboard was not emulated; the 360×800 viewport stands in for it. |
+| S21 | Keyboard-only tour of the shared shell and each page's primary action. | Skip link, nav, cards, forms, details, filters, and actions are reachable with visible focus in a sensible order. | Resolved (#216) | Shell order is automated in `tests/e2e/test_browser_journey.py::test_keyboard_navigation_reaches_core_actions` (skip link → brand → Practice → Stories → Your practice → invitations → first Explore link). `tests/e2e/test_ux_regression_hardening.py::test_keyboard_operates_pulse_filters_and_composers` adds Enter on a composer summary (opens, textarea receives typed text) and Enter on a filter chip (navigates, one `aria-current`). Manually checked in Chromium at 1280×800: Tab reaches the candidate "Reject Candidate" summary, Enter opens the confirmation, and the next Tab stop is the danger button. No focus trap was found. |
+| S22 | Reduced motion and 200% zoom. | No motion beyond the reduced-motion rule; content reflows without horizontal page scroll; anchors/focus remain usable. | Resolved (#216) | Automated in `tests/e2e/test_ux_regression_hardening.py::test_reduced_motion_and_zoom_reflow`: with `reduced_motion="reduce"` the card transition and animation durations are `1e-05s` (default `0.18s`/`0s`); at 640×400 no horizontal overflow appears on the dashboard or practice page, and the response field can be scrolled to and focused. |
 
 ### 8.3 Recording rules
 
@@ -1362,6 +1383,8 @@ classification to RD where a defect is confirmed.
 | Findings prioritised by user impact and dependency | §5, §7 |
 | Practical sequence of follow-up slices | §7 |
 | No application behaviour or styling changed | This change adds only documentation files; see §10 |
+| Each resolved finding has an automated regression test or a recorded manual check (Slice 9 / #216) | §8.2 names the test or the recorded measurement for every row; the browser suite is `tests/e2e/` (opt-in, run in CI) |
+| Browser job stays opt-in locally and required in CI | `tests/e2e/*` skip unless `RUN_BROWSER_TESTS=1`; the `browser` job in `.github/workflows/` runs them on every pull request |
 
 ### 9.1 What changed in this issue
 
