@@ -201,6 +201,10 @@ Reading the vendored library establishes the following source-level baseline:
     or status panels receive `tabindex="-1"` and `data-htmx-focused="true"` only while
     focused (cleaned up on `blur`), and every programmatic `.focus({ preventScroll: true })`
     call preserves page scroll and `authoring-scroll.js` candidate scroll restoration.
+  - **Reveal timing:** the opt-in `[data-focus-scroll]` reveal is applied on the next
+    animation frame. HTMX dispatches `htmx:afterSettle` before its own boosted
+    `show: top` scroll, so a synchronous reveal would be undone by that reset
+    (Slice 5, #212).
 
 **Observed source-level page policies**
 
@@ -210,7 +214,7 @@ Reading the vendored library establishes the following source-level baseline:
 | Hash-only link (guide TOC) | Not boosted | Native fragment scroll. |
 | Practice submit | Explicit `hx-post`, target `#submission-area` | Preserve page position; show feedback in place. |
 | Practice request submit | Boosted form | Full-page result at top, with values preserved on error. |
-| Pulse response | Boosted form | Full-page result; success URL contains `#story-...`. |
+| Pulse response | Boosted form | Full-page result that reveals the saved card, or the same card and draft on failure (Slice 5). |
 | Story filter | Boosted category link | Feed top, active filter visible. |
 | Authoring brief draft / curate | Explicit `hx-post` with `#main` target | Replace main content without a full page reload. |
 | Guide image search | Explicit `hx-post` with section target | Replace candidates only, no page jump. |
@@ -662,10 +666,11 @@ a field does not apply rather than omitted.
   counts, story cards (image/credit, categories, headline, summary, relevance,
   optional prompt, "Try this" composer, practice link, source/date), empty panel.
 - **States:** Feed unavailable (`role="status"` with "The Pulse is resting"), saved
-  confirmation with a History link, category-empty state with a link to all stories,
-  no-stories state, response validation/persistence error with the draft preserved and
-  the composer reopened, loading/saving indicator, disabled submit during request.
-  Story images are optional; missing images yield text-only cards.
+  confirmation with a History link (inside the saved story card, with a page-level
+  fallback when that card is filtered out of view), category-empty state with a link to
+  all stories, no-stories state, response validation/persistence error with the draft
+  preserved and the composer reopened, loading/saving indicator, disabled submit during
+  request. Story images are optional; missing images yield text-only cards.
 - **Responsive:** Cards are one centred column below 56rem and two columns above; images
   are full-width with intrinsic dimensions; filter chips wrap; composer is a native
   `<details>`; practice/source actions wrap.
@@ -673,13 +678,17 @@ a field does not apply rather than omitted.
   separate illustrative/source credit; external links use `rel="noopener noreferrer
   nofollow"`; composer is labelled; error is `role="alert"`; saving status is live.
   The selected filter state is conveyed by more than colour (weight/background/border).
-- **Scroll and focus:** Category links are boosted page navigation → top. The response
-  form is boosted (no explicit `hx-post`), so success is expected to swap the body and
-  scroll to top; the redirect includes `#story-{id}`, but HTMX's boosted-form
-  `show: top` is expected to win over the fragment. An error is expected to swap the
-  body and return to top as well, even though the composer is reopened.
-- **Findings:** F-06 (saved anchor likely not honoured), F-07 (error loses feed
-  position), F-20 (focus after boosted navigation).
+- **Scroll and focus:** Category links are boosted page navigation → feed top with the
+  active chip marked. The response form is boosted (no explicit `hx-post`), so both
+  success and failure swap the whole body, and HTMX's boosted `show: top` runs after
+  `htmx:afterSettle`. The saved story's confirmation and the failed story's alert are
+  therefore single explicit `[data-focus-target]` elements carrying
+  `[data-focus-scroll]`, and the focus policy applies its reveal on the next frame so
+  the body swap's own scroll reset cannot undo it. The learner's card is the target in
+  both cases: a save reveals the confirmation inside the saved card, and a failed save
+  reveals the alert inside the reopened composer on the same card.
+- **Findings:** F-06 and F-07 (resolved in #212), F-20 (focus after boosted
+  navigation).
 
 ### 4.15 Learning guide reader — `GET /guides/{guide_id}` and return route
 
@@ -981,8 +990,8 @@ scroll/focus issues come before cosmetic polish.
 | F-03 | Successful in-place practice feedback removes the focused submit button and does not move focus to the feedback heading/status. | UR (accessibility) | P1 | `/activities/{id}` + `/activities/{id}/submit` |
 | F-04 | Successful submission replaces the response form inside `#submission-area` with the feedback partial. Because this is a targeted, non-boosted HTMX request, the browser retains the existing scroll position, which may leave the beginning of the feedback outside the viewport. | UR | P1 | `/activities/{id}/submit` |
 | F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. | UR | P2 | `/activities/{id}/submit` |
-| F-06 | Pulse success redirects to `/pulse?saved=...#story-{id}`, but the response form is boosted and HTMX sets `show: top`; the saved story may not be brought into view. | UR | P2 | `/pulse` |
-| F-07 | Pulse response validation/persistence errors re-render the whole feed and scroll to top; the reopened composer can be far from the learner's place in a long feed. | UR | P2 | `/pulse` |
+| F-06 | Pulse success redirects to `/pulse?saved=...#story-{id}`, but the response form is boosted and HTMX sets `show: top`; the saved story may not be brought into view. *(Resolved in Slice 5 / #212: the confirmation lives in the saved card and is the single focus/reveal target, applied after the boost scroll.)* | Resolved (#212) | P2 | `/pulse` |
+| F-07 | Pulse response validation/persistence errors re-render the whole feed and scroll to top; the reopened composer can be far from the learner's place in a long feed. *(Resolved in Slice 5 / #212: the error alert is the focus/reveal target inside the reopened composer on the same card, with the draft preserved.)* | Resolved (#212) | P2 | `/pulse` |
 | F-08 | Feedback Save/Skip row nests a `<form>` inside `<p class="form-actions">`, which is invalid HTML and may separate the Skip control from the action row. | UC / UR | P2 | `feedback.html`, `_feedback_partial.html` |
 | F-09 | Reflection is optional server-side and the feedback page offers Skip, but the reflection page has no visible Skip and marks the textarea `required`, so the optionality is inconsistent. | UC | P2 | `/reflect` |
 | F-10 | Workspace draft/generate actions do not preserve the active candidate-queue stage; `_render_workspace` reads only the request's `stage` query parameter and the forms do not carry it. | UR | P2 | `/authoring` |
@@ -1140,7 +1149,7 @@ scrolling the entire list; the review still opens the same evidence.
   cover the rendered group heading, the entry heading level, and that every entry still
   opens the same review.
 
-### Slice 5 — Pulse and story-response continuity
+### Slice 5 — Pulse and story-response continuity (Implemented in #212)
 
 **Covers:** F-06, F-07.
 **SPEC-046:** §4.5, §6.3, §7.2.
@@ -1149,6 +1158,34 @@ in-place update that preserves feed position), keep the composer's place on
 validation, and verify filter navigation. Acceptance: saving a response shows the
 confirmation and the saved story together; a failed save keeps the learner at the same
 card with the draft intact.
+
+**Implemented:** the boosted full-page submit is kept — it is the honest
+server-rendered state, and the URL stays `/pulse?saved={id}#story-{id}` — but the
+destination is now explicit rather than assumed. The saved confirmation moved out of
+the page header and into the saved story card, so the confirmation and the story are
+one view; it is the only `[data-focus-target]` on the page and it carries
+`[data-focus-scroll]`. The failed-save alert inside the reopened composer is the same
+kind of target, so a validation or persistence failure lands on the same card with the
+draft and composer intact instead of at the top of the feed. `app/static/js/htmx-focus.js`
+now applies its existing `[data-focus-scroll]` reveal on the next animation frame,
+because HTMX dispatches `htmx:afterSettle` before its own boosted `show: top` scroll;
+no new scroll script, sticky UI, or scroll-restoration mechanism was added.
+
+A page-level confirmation remains only as a fallback for the rare case where the saved
+story is not in the current filtered view. Category filter links remain plain boosted
+navigation: they render no continuation target, so the feed still starts at the top
+with `aria-current="true"` on the active chip, and a filter change is a fresh page with
+the composer closed (a typed draft is only preserved where it is needed — on a failed
+save).
+
+Web tests cover the in-card confirmation and its single focus target, the focus target
+and reopened composer on the failure path, the filter page's absence of continuation
+targets, and the page-level fallback. `tests/e2e/test_pulse_story_response.py` (opt-in
+`RUN_BROWSER_TESTS=1`) seeds six stories, saves at 390×844 and 1280×800, and asserts
+the confirmation is focused and visible with the saved card in the viewport, `scrollY`
+above the feed top, and the same for the alert, open composer, and preserved draft on
+failure. Manual Chromium checks reproduced the pre-fix scroll-to-top and confirmed the
+fixed positions before this finding was marked resolved.
 
 ### Slice 6 — Learning Guide reading and return (Implemented in #213)
 
@@ -1255,8 +1292,8 @@ classification to RD where a defect is confirmed.
 | S5 | From Feedback, activate Skip reflection. | Completion page loads at top; no false error; URL is `/complete`. | UR | Submit the Skip form; record URL/scroll/focus. |
 | S6 | Submit a reflection that triggers validation or persistence failure. | Error visible, content preserved, focus at the error/textarea, no unexpected top jump. | UR (F-20) | Force validation with invalid content or simulate persistence failure in a test app; record. |
 | S7 | From the middle of a long Pulse feed, select a category filter. | Feed starts at top; active filter is announced; back returns to the previous scroll position. | UR | Scroll, click a filter chip, record scroll/focus; press Back. |
-| S8 | Save a story response successfully. | Confirmation is visible and the saved story is brought into view; draft composer is closed/cleared consistently. | UR (F-06) | Save; record URL fragment, scroll, saved-story bounding box, active element. |
-| S9 | Submit an empty/over-limit story response. | Error visible in the same card, composer remains open, draft preserved, card stays in view. | UR (F-07) | Submit invalid text; record card position, open state, scroll. |
+| S8 | Save a story response successfully. | Confirmation is visible and the saved story is brought into view; draft composer is closed/cleared consistently. | Resolved (#212) | Automated at 390×844 and 1280×800 in `tests/e2e/test_pulse_story_response.py`: the in-card confirmation is focused and visible, the saved card intersects the viewport, and `scrollY` is well below the feed top. The composer is closed by default after the swap and the draft is no longer echoed. |
+| S9 | Submit an empty/over-limit story response. | Error visible in the same card, composer remains open, draft preserved, card stays in view. | Resolved (#212) | Automated in the same browser test: the alert is focused, the composer has `open`, the whitespace draft is preserved, the card intersects the viewport, and `scrollY` stays below the feed top. |
 | S10 | Open a guide, use each TOC link, and use Back. | Section heading is at the top (not under a sticky element), hash updates, focus is usable; Back restores reading position. | Resolved (#213) | Click each TOC link; record `scrollY`, hash, active element; press Back. Automated at 390×640 and 1280×800 in `tests/e2e/test_guide_reading.py`: the destination heading is focused and inside the viewport, and the hash is set. |
 | S11 | Open a guide from a practice and return. | Practice page returns at the top; any in-progress draft is still available; the guide does not complete or skip practice. | Resolved (#213) | Start practice, open guide, return; record URL, scroll, draft state. Web tests cover the explicit return handoff (`303` to `/activities/{id}`) and the no-practice exit. |
 | S12 | Save a guide section that is far down the editor. | The same section remains in view; focus lands on the saved section or its status; no top jump. | UR (F-01) | Scroll to section 3, edit body, Save; record scroll, active element, status visibility. |

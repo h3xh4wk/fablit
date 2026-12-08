@@ -1873,6 +1873,12 @@ ol {
 
 /* Story-linked responses (SPEC-044). The composer stays quiet until the
    learner chooses "Try this", so the story remains the focus of the card. */
+.story-response__saved {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-small);
+}
+
 .story-response {
   border-top: 1px solid var(--color-rule);
   padding-top: var(--space-3);
