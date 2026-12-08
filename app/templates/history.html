@@ -19,22 +19,27 @@
     </p>
   </div>
   {% else %}
-  <ul class="history__list">
-    {% for entry in view.entries %}
-    <li class="history__item">
-      <a class="history__link" href="/history/{{ entry.completion_id }}">
-        <div class="history__heading">
-          <h2 class="history__title">{{ entry.activity_title }}</h2>
-          <time class="history__date" datetime="{{ entry.completed_at.isoformat() }}">
-            {{ entry.completed_at.strftime('%-d %B %Y at %H:%M UTC') }}
-          </time>
-        </div>
-        <p class="history__preview">{{ entry.submission_preview }}</p>
-        <p class="history__action">Review this practice <span aria-hidden="true">→</span></p>
-      </a>
-    </li>
-    {% endfor %}
-  </ul>
+  {% for group in view.groups %}
+  <section class="history__group" aria-labelledby="history-group-{{ group.key }}">
+    <h2 class="history__group-heading" id="history-group-{{ group.key }}">{{ group.label }}</h2>
+    <ul class="history__list">
+      {% for entry in group.entries %}
+      <li class="history__item">
+        <a class="history__link" href="/history/{{ entry.completion_id }}">
+          <div class="history__heading">
+            <h3 class="history__title">{{ entry.activity_title }}</h3>
+            <time class="history__date" datetime="{{ entry.completed_at.isoformat() }}">
+              {{ entry.completed_at.strftime('%-d %B %Y at %H:%M UTC') }}
+            </time>
+          </div>
+          <p class="history__preview">{{ entry.submission_preview }}</p>
+          <p class="history__action">Review this practice <span aria-hidden="true">→</span></p>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
   {% endif %}
 
   {% if story_responses %}

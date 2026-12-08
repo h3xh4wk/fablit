@@ -391,6 +391,7 @@ def test_history_without_repository_is_empty() -> None:
 
     assert view.is_empty
     assert view.entries == ()
+    assert view.groups == ()
 
 
 def test_history_lists_completed_practice_newest_first() -> None:
@@ -409,6 +410,41 @@ def test_history_lists_completed_practice_newest_first() -> None:
     assert len(view.entries) == 2
     assert view.entries[0].submission_preview == "Second attempt response."
     assert view.entries[1].submission_preview == "First attempt response."
+
+
+def test_history_groups_completed_practice_by_calendar_month() -> None:
+    """SPEC-046 §4.4: grouping is by month, newest group first, entries intact."""
+    repository = InMemoryPracticeHistoryRepository()
+    clock = {"now": datetime(2026, 10, 4, 9, 30, tzinfo=UTC)}
+    application = make_history_application(
+        repository=repository, clock=lambda: clock["now"]
+    )
+    activity_id = application.get_dashboard().activities[0].id
+
+    application.submit_response(activity_id, "October response.")
+    application.submit_reflection("October reflection.")
+    clock["now"] = datetime(2026, 12, 2, 8, 0, tzinfo=UTC)
+    application.submit_response(activity_id, "December first response.")
+    application.submit_reflection("December reflection.")
+    clock["now"] = datetime(2026, 12, 8, 10, 15, tzinfo=UTC)
+    application.submit_response(activity_id, "December second response.")
+    application.submit_reflection(None)
+
+    view = application.get_practice_history()
+
+    assert [group.label for group in view.groups] == ["December 2026", "October 2026"]
+    assert [group.key for group in view.groups] == ["2026-12", "2026-10"]
+    assert [entry.submission_preview for entry in view.groups[0].entries] == [
+        "December second response.",
+        "December first response.",
+    ]
+    assert [entry.submission_preview for entry in view.groups[1].entries] == [
+        "October response."
+    ]
+    # Grouping arranges the same entries; the flat sequence is unchanged.
+    assert tuple(entry for group in view.groups for entry in group.entries) == (
+        view.entries
+    )
 
 
 def test_review_returns_the_full_practice_evidence() -> None:

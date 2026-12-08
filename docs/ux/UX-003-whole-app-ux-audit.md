@@ -571,21 +571,25 @@ a field does not apply rather than omitted.
 - **Actions:** Primary — open a completed practice. Secondary — open a story response,
   export history as JSON, back to Explore. Destructive — export is not destructive;
   no delete action.
-- **Content hierarchy:** h1, lede, empty state or completed-practice list (title, date,
-  preview, "Review this practice"), story responses section, export section, back to
-  Explore.
+- **Content hierarchy:** h1, lede, empty state or completed practice grouped by
+  calendar month (month heading, then title, date, preview, "Review this practice"),
+  story responses section, export section, back to Explore.
 - **States:** Empty completed practice with or without story responses; story-response
   storage unavailable notice; completed-practice loading failure renders the learner
   error page (500); no loading indicator; export data embedded as JSON and rendered by
   `export.js` on click.
-- **Responsive:** One narrow reading column; list items stack; dates and previews wrap.
-- **Accessibility:** Each list item is a full-card link with an h2/h3 title and date;
-  story responses are distinguished by a labelled section and explanatory text. Export
-  button is a real button. No pagination or filtering.
+- **Responsive:** One narrow reading column. Below 40rem the title and date stack, the
+  date wraps instead of being held on one line, and row padding tightens so more
+  completions are visible per screen.
+- **Accessibility:** Each list item is a full-card link. Entries are h3 titles under a
+  month h2 that labels its section; story responses are distinguished by a labelled
+  section and explanatory text. Export button is a real button. No pagination or
+  filtering.
 - **Scroll and focus:** Boosted navigation to top; export is a client download and
   does not navigate. Returning from review starts at top.
-- **Findings:** F-19 (long undifferentiated list as history grows; optional but worth a
-  decision), F-20 (focus after boosted navigation).
+- **Findings:** F-19 (long undifferentiated list as history grows) — resolved in Slice 4
+  / #211 by server-rendered calendar-month grouping. F-20 (focus after boosted
+  navigation) remains resolved by #197.
 
 ### 4.12 Practice review — `GET /history/{completion_id}`
 
@@ -609,8 +613,11 @@ a field does not apply rather than omitted.
   stimulus; sketch alt is generic ("Uploaded sketch for this practice") and could be
   improved. Export button is a real button.
 - **Scroll and focus:** Boosted navigation to top. Export is in-page. No local updates.
-- **Findings:** F-19 (review is clear but History remains the only path back besides
-  Explore), optional sketch alt-text polish.
+- **Findings:** The review exit paths were re-examined for Slice 4 / #211: the page
+  already offers a History breadcrumb and "Back to your practice", plus "Go to
+  explore" and a local export. The evidence is readable in one column and the exits do
+  not leave the learner stranded, so no additional exit path was added — a deliberate
+  decision rather than an omission. Optional sketch alt-text polish (F-21) remains.
 
 ### 4.13 Story response review — `GET /history/story-responses/{response_id}`
 
@@ -987,7 +994,7 @@ scroll/focus issues come before cosmetic polish.
 | F-16 | Terminal Pulse job status triggers a full `window.location.reload()`, returning the author to the top; the final report can be below the fold. | UR | P2 | `/authoring/pulse` |
 | F-17 | AI brief draft assumptions/warnings are rendered in a caution panel without a live role; draft completion has no status announcement. *(Resolved in Slice 1 / #197: caution panel carries `role="status"` and `.authoring-outcome` carries `data-focus-target role="status"`.)* | Resolved (#197) | P3 | `/authoring` |
 | F-18 | Dashboard and mode-choice pages have no empty state if no activities are available (demo content normally prevents this). *(Resolved in Slice 3 / #210: both surfaces render the shared empty panel with an explicit next action, and the mobile card keeps its Explore link above the preview image. Verified in Chromium at 390×844 and 1280×800.)* | Resolved (#210) | P3 | `/`, `/practice` |
-| F-19 | History is a single undifferentiated list with no grouping or filters as it grows; review has only History/Explore exits. | OP / UC | P3 | `/history` |
+| F-19 | History is a single undifferentiated list with no grouping or filters as it grows; review has only History/Explore exits. *(Resolved in Slice 4 / #211: completed practice is grouped by calendar month in server-rendered sections, the flat list is gone, and mobile rows stack their date instead of holding it on one line. Review exits were reviewed and judged sufficient.)* | Resolved (#211) | P3 | `/history` |
 | F-20 | Boosted page navigation and boosted error swaps remove the focused element and do not move focus to the new page's h1/main; keyboard and screen-reader users may lose their place. *(Resolved in Slice 1 / #197 via `app/static/js/htmx-focus.js` and `[data-focus-target]` markers.)* | Resolved (#197) | P1 | Shared shell, all pages |
 | F-21 | The review sketch image uses a generic alt text ("Uploaded sketch for this practice.") rather than describing the image. | OP | P3 | `/history/{completion_id}` |
 
@@ -1107,7 +1114,7 @@ viewport.
   learner-safe copy, and the per-activity accessible names. Rendered pages were checked
   in Chromium at 390×844 and 1280×800.
 
-### Slice 4 — History and review scanning
+### Slice 4 — History and review scanning (Implemented in #211)
 
 **Covers:** F-19 and the review exit paths.
 **SPEC-046:** §4.4, §6.3.
@@ -1115,6 +1122,23 @@ viewport.
 distinguish completed practice from story responses, and improve long-list scanning on
 mobile. Acceptance: a learner with many completions can find a recent practice without
 scrolling the entire list; the review still opens the same evidence.
+
+**Implemented (#211):**
+- Completed practice is grouped into calendar-month sections by a pure application
+  helper (`_group_history_by_month`), so the template renders `PracticeHistoryGroup`
+  values and no client state, filtering, or new persistence field is involved. The
+  newest group comes first and each group is a labelled `h2` with `h3` entries, so a
+  learner skims month headings instead of every row.
+- Story responses keep their own labelled section and explanatory copy; the two kinds
+  of saved work stay structurally distinct, not merely colour-coded.
+- Below 40rem the title and date stack, the date is allowed to wrap, and row padding
+  tightens, so a long history scans with fewer screens.
+- The review page's exits (History breadcrumb, "Back to your practice", "Go to
+  explore", local export) were re-examined; no extra exit path was added because the
+  existing ones already cover return and continuation.
+- Application tests cover cross-month grouping and unchanged flat ordering; web tests
+  cover the rendered group heading, the entry heading level, and that every entry still
+  opens the same review.
 
 ### Slice 5 — Pulse and story-response continuity
 

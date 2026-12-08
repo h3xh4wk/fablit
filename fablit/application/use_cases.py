@@ -93,6 +93,7 @@ from .view_models import (
     PracticeActivityView,
     PracticeDashboardView,
     PracticeHistoryEntry,
+    PracticeHistoryGroup,
     PracticeHistoryView,
     PracticeModeActivitiesView,
     PracticeModeChoiceView,
@@ -108,6 +109,37 @@ logger = logging.getLogger("fablit.application")
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _group_history_by_month(
+    entries: tuple[PracticeHistoryEntry, ...],
+) -> tuple[PracticeHistoryGroup, ...]:
+    """Arrange newest-first history entries under calendar-month groups.
+
+    SPEC-046 §4.4: grouping is a plain server-rendered decision so a learner
+    can find a recent completion without reading the whole list. Entries keep
+    their incoming order (newest first), so the first group is the current or
+    most recent month, and each group is labelled only by its month.
+    """
+    groups: list[PracticeHistoryGroup] = []
+    for entry in entries:
+        key = entry.completed_at.strftime("%Y-%m")
+        if groups and groups[-1].key == key:
+            previous = groups[-1]
+            groups[-1] = PracticeHistoryGroup(
+                key=previous.key,
+                label=previous.label,
+                entries=(*previous.entries, entry),
+            )
+            continue
+        groups.append(
+            PracticeHistoryGroup(
+                key=key,
+                label=entry.completed_at.strftime("%B %Y"),
+                entries=(entry,),
+            )
+        )
+    return tuple(groups)
 
 
 class PracticeApplication:
@@ -833,6 +865,7 @@ class PracticeApplication:
         return PracticeHistoryView(
             entries=entries,
             is_empty=len(entries) == 0,
+            groups=_group_history_by_month(entries),
         )
 
     def get_practice_review(self, completion_id: UUID) -> PracticeReviewView:

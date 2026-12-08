@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SPEC-046 (Slice 4) — History and review scanning**: completed practice on `/history` is grouped into calendar-month sections (newest month first) so a learner can find a recent practice by scanning group headings rather than every row.
+  - **Grouping:** a pure application helper arranges the existing newest-first entries into `PracticeHistoryGroup` values, rendered as labelled `h2` sections with `h3` entries. It is server-rendered — no filters, client state, counts, progress, or new persistence fields — and the private story-response section stays separate and explained.
+  - **Mobile scanning:** below 40rem the row title and date stack, the date may wrap, and row padding tightens, so a long history needs fewer screens.
+  - **Review exits:** the review page's existing exits (History breadcrumb, "Back to your practice", "Go to explore", export) were reviewed and judged sufficient, so no additional path was added; the decision is recorded in the UX audit.
+  - **Tests:** application tests cover cross-month grouping and unchanged ordering, and web tests cover the month heading, entry heading level, and unchanged review links. See issue [#211](https://github.com/h3xh4wk/fablit/issues/211).
+
 - **SPEC-046 (Slice 3) — Discovery and practice selection clarity**: an empty library now explains itself, and an activity card's action is unambiguous without turning the card into a control.
   - **Empty states:** when there are no activities the dashboard renders "Nothing here yet" with a "Request a practice" action instead of a bare grid, and when no practice modes are configured the chooser renders "No practice shapes just now" with "Go to explore", keeping its request and skip links. Both reuse the single `.empty-panel` pattern promoted from the mode-activities page (F-18).
   - **Card affordance:** the named Explore link stays the only control, so list-item and heading semantics are untouched, while its accessible name now names the activity it opens and the card lifts on `:focus-within` as well as hover. Below 40rem the preview image follows the card's text and action, so the first Explore link is visible at 390×844 instead of sitting below the fold.
