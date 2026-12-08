@@ -579,3 +579,106 @@ def test_candidate_review_prioritizes_practice_and_collapses_supporting_details(
     assert "Full authoring brief" in html
     assert 'id="candidate-next-step"' in html
     assert 'src="/static/js/authoring-scroll.js"' in html
+
+
+# --- Slice 7: workspace and candidate continuity (F-10, F-11, F-13, F-14) ----
+
+
+def _curate_form(html: str) -> str:
+    match = re.search(r'<form[^>]*action="/authoring/pulse/curate"[^>]*>', html)
+    assert match, "the workspace no longer offers the curation action"
+    return match.group(0)
+
+
+def _disclosure_is_open(html: str, element_id: str) -> bool:
+    return bool(
+        re.search(rf'id="{element_id}"[^>]*\bopen\b', html),
+    )
+
+
+def test_workspace_carries_the_active_queue_stage_through_its_actions() -> None:
+    """A draft or generation failure returns to the filter the author was in."""
+    client, _, provider = _client()
+    _generate(client, provider, "Queued practice")
+
+    workspace = _workspace(client, stage="awaiting")
+    assert '<input type="hidden" name="stage" value="awaiting">' in workspace
+
+    drafted = client.post(
+        "/authoring/brief/draft",
+        headers=HTML_HEADERS,
+        data={"stage": "awaiting", "notes": ""},
+    )
+    assert drafted.status_code == 422
+    assert _active_filter_url(drafted.text) == "/authoring?stage=awaiting"
+
+    rejected = client.post(
+        "/authoring/generate",
+        headers=HTML_HEADERS,
+        data={"stage": "rejected"},
+    )
+    assert rejected.status_code == 422
+    assert _active_filter_url(rejected.text) == "/authoring?stage=rejected"
+
+
+def test_workspace_curate_action_ends_on_the_pulse_url() -> None:
+    """The swap renders the Pulse page, so the address bar has to agree."""
+    client, _, _ = _client()
+
+    form = _curate_form(_workspace(client))
+
+    assert 'hx-post="/authoring/pulse/curate"' in form
+    assert 'hx-target="#main"' in form
+    assert 'hx-push-url="/authoring/pulse"' in form
+
+
+def test_saving_a_candidate_edit_keeps_the_edit_disclosure_open() -> None:
+    client, _, provider = _client()
+    candidate_id = _generate(client, provider, "Edited practice")
+
+    assert not _disclosure_is_open(
+        _candidate_page(client, candidate_id), "edit-details"
+    )
+
+    edited = client.post(
+        f"/authoring/candidates/{candidate_id}/edit",
+        headers=HTML_HEADERS,
+        data={"title": "Revised practice"},
+    )
+
+    assert edited.status_code == 200
+    assert _disclosure_is_open(edited.text, "edit-details")
+    assert 'id="candidate-outcome"' in edited.text
+    assert 'data-editor-focus="candidate-outcome"' in edited.text
+    # The history disclosure carries a marker so the page script can restore
+    # the open state of whichever disclosures the author was reading.
+    assert 'data-disclosure-id="history"' in edited.text
+
+
+def test_consequential_candidate_actions_require_confirmation() -> None:
+    client, _, provider = _client()
+    candidate_id = _generate(client, provider, "Confirmable practice")
+
+    awaiting = _candidate_page(client, candidate_id)
+    assert (
+        '<details class="confirm-action" data-confirm="reject-candidate">' in awaiting
+    )
+    assert 'class="button button--danger">Confirm reject candidate</button>' in awaiting
+    assert 'data-confirm="reject-candidate"' in awaiting
+    assert 'data-confirm="withdraw-candidate"' not in awaiting
+    # Approval is not destructive, so it stays a single explicit action.
+    assert 'data-confirm="approve-candidate"' not in awaiting
+
+    client.post(f"/authoring/candidates/{candidate_id}/approve", headers=HEADERS)
+    client.post(f"/authoring/candidates/{candidate_id}/publish", headers=HEADERS)
+
+    published = _candidate_page(client, candidate_id)
+    assert (
+        '<details class="confirm-action" data-confirm="withdraw-candidate">'
+        in published
+    )
+    assert (
+        'class="button button--danger">Confirm withdraw from library</button>'
+        in published
+    )
+    assert 'data-confirm="reject-candidate"' not in published

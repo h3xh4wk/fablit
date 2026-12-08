@@ -787,10 +787,16 @@ a field does not apply rather than omitted.
   hx-swap="outerHTML"`, so they replace the main content without a full reload and
   without automatic top-scroll; the focused button is removed. Generate (no explicit
   `hx-post`) is boosted → success navigates to the candidate page at top, and errors
-  swap the page at top. Queue filter links are boosted → top.
-- **Findings:** F-10 (queue stage not preserved across draft/generate errors), F-11
-  (Pulse curation target/URL mismatch), F-12 (authoring nav current state), F-17
-  (draft result announcement), F-20 (focus after `#main` replacement).
+  swap the page at top. Queue filter links are boosted → top. The brief form now
+  carries the active queue stage as a hidden `stage` field, so a draft or generation
+  failure re-renders the filter the author was working in and the rendered filter
+  matches the queue shown (F-10, #214). The Pulse curate form keeps its inline `#main`
+  swap but pushes `/authoring/pulse`, so the address bar matches the rendered Pulse
+  page and Back/refresh are coherent (F-11, #214).
+- **Findings:** F-10 (queue stage not preserved across draft/generate errors) — resolved
+  in #214; F-11 (Pulse curation target/URL mismatch) — resolved in #214; F-12
+  (authoring nav current state); F-17 (draft result announcement); F-20 (focus after
+  `#main` replacement).
 
 ### 4.18 Candidate detail — `GET /authoring/candidates/{id}` and candidate actions
 
@@ -803,9 +809,10 @@ a field does not apply rather than omitted.
   authoring nav; JSON clients receive payloads instead of pages. Unknown candidate
   renders an authoring error page (404); storage failure renders 503.
 - **Actions:** Primary — Approve for Library or Publish to Learner Library (depending
-  on state). Secondary — edit draft, choose/remove stimulus, reject, withdraw, open
-  revision history, back to queue. Destructive/irreversible — reject and withdraw are
-  consequential and have no confirmation (F-14).
+  on state). Secondary — edit draft, choose/remove stimulus, open revision history,
+  back to queue. Destructive/irreversible — reject and withdraw now require a second
+  explicit step inside a native `<details>` disclosure, styled with the danger button
+  and therefore distinguishable from approve/publish (F-14, #214).
 - **Content hierarchy:** Authoring nav, back to queue, title/status, error/outcome,
   "Where this candidate stands" (collapsed workflow details), content checks,
   generated content (preview + collapsed full content/brief), "Next step" actions,
@@ -823,13 +830,17 @@ a field does not apply rather than omitted.
   disabled Approve uses a `title` explanation, which is not reliably announced.
 - **Scroll and focus:** All actions are plain full-page POSTs. `authoring-scroll.js`
   remembers the candidate URL and scroll offset before submit and restores it after
-  the full page renders (also on `pageshow`/`DOMContentLoaded`), but it does not
-  restore focus or the open/closed state of `<details>`. The edit form is inside a
-  closed `<details>`; after a save the page re-renders with it collapsed again (F-13).
-  Success/error messages render near the top, so with scroll restoration they may not
-  be visible.
-- **Findings:** F-12, F-13, F-14, F-20. The scroll script is a useful reference for
-  targeted authoring context, but it is candidate-route-specific.
+  the full page renders (also on `pageshow`/`DOMContentLoaded`). It now also remembers
+  which `data-disclosure-id` disclosures were open and restores them, so the edit form
+  and the revision history the author was reading stay open across a save. The server
+  reopens the edit disclosure regardless of JavaScript and names the outcome message as
+  the focus target (`data-editor-focus="candidate-outcome"`), so focus and the
+  "saved as revision N" status stay together (F-13, #214). Messages still render near
+  the top of the page, so the restored scroll position can put them above the fold;
+  the focused outcome is revealed only when it falls outside the viewport.
+- **Findings:** F-12, F-20. F-13 and F-14 (candidate actions) are resolved in #214. The
+  scroll script is a useful reference for targeted authoring context, but it is
+  candidate-route-specific.
 
 ### 4.19 Authoring Pulse — `GET /authoring/pulse` and curation actions
 
@@ -994,11 +1005,11 @@ scroll/focus issues come before cosmetic polish.
 | F-07 | Pulse response validation/persistence errors re-render the whole feed and scroll to top; the reopened composer can be far from the learner's place in a long feed. *(Resolved in Slice 5 / #212: the error alert is the focus/reveal target inside the reopened composer on the same card, with the draft preserved.)* | Resolved (#212) | P2 | `/pulse` |
 | F-08 | Feedback Save/Skip row nests a `<form>` inside `<p class="form-actions">`, which is invalid HTML and may separate the Skip control from the action row. | UC / UR | P2 | `feedback.html`, `_feedback_partial.html` |
 | F-09 | Reflection is optional server-side and the feedback page offers Skip, but the reflection page has no visible Skip and marks the textarea `required`, so the optionality is inconsistent. | UC | P2 | `/reflect` |
-| F-10 | Workspace draft/generate actions do not preserve the active candidate-queue stage; `_render_workspace` reads only the request's `stage` query parameter and the forms do not carry it. | UR | P2 | `/authoring` |
-| F-11 | The workspace "Curate this week's news" form targets `#main` but receives the Pulse page, so content changes while the URL stays `/authoring`; back/refresh do not match the visible page. | UR | P2 | `/authoring` → `/authoring/pulse/curate` |
+| F-10 | Workspace draft/generate actions do not preserve the active candidate-queue stage; `_render_workspace` reads only the request's `stage` query parameter and the forms do not carry it. *(Resolved in Slice 7 / #214: the brief form carries the stage as a hidden field and the failure renders use it.)* | Resolved (#214) | P2 | `/authoring` |
+| F-11 | The workspace "Curate this week's news" form targets `#main` but receives the Pulse page, so content changes while the URL stays `/authoring`; back/refresh do not match the visible page. *(Resolved in Slice 7 / #214: the swap pushes `/authoring/pulse`, so the URL matches the rendered page and Back/refresh are coherent.)* | Resolved (#214) | P2 | `/authoring` → `/authoring/pulse/curate` |
 | F-12 | Authoring navigation has no `aria-current`/current-section indication. *(Resolved in Slice 1 / #197 via explicit `authoring_section` and `aria-current="page"`.)* | Resolved (#197) | P2 | `_authoring_nav.html` |
-| F-13 | Candidate edit and revision-history `<details>` re-render collapsed after save; scroll is restored but the working disclosure and focus are not. | UC / UR | P2 | `/authoring/candidates/{id}` |
-| F-14 | Reject, withdraw, remove section, remove image, and archive have no confirmation and use the same quiet secondary style as non-destructive actions. *(Guide actions resolved in Slice 8 / #215: remove section, remove image, and archive require a second explicit step inside a native `<details>` disclosure, with a distinct danger button. Candidate actions remain in Slice 7.)* | Resolved (#215, guide actions) | P2 | Candidate and guide authoring |
+| F-13 | Candidate edit and revision-history `<details>` re-render collapsed after save; scroll is restored but the working disclosure and focus are not. *(Resolved in Slice 7 / #214: the server reopens the edit disclosure and names the outcome message as the focus target; the page script restores the other open disclosures with the scroll position.)* | Resolved (#214) | P2 | `/authoring/candidates/{id}` |
+| F-14 | Reject, withdraw, remove section, remove image, and archive have no confirmation and use the same quiet secondary style as non-destructive actions. *(Resolved: guide actions in Slice 8 / #215; candidate reject and withdraw in Slice 7 / #214 — both use a second explicit step inside a native `<details>` disclosure with a distinct danger button.)* | Resolved (#215, #214) | P2 | Candidate and guide authoring |
 | F-15 | The guide editor is one very long page with no outline, section navigation, or compact section summary. *(Resolved in Slice 8 / #215: compact outline with jump links and per-section summaries.)* | Resolved (#215) | P2 | `/authoring/guides/{id}` |
 | F-16 | Terminal Pulse job status triggers a full `window.location.reload()`, returning the author to the top; the final report can be below the fold. | UR | P2 | `/authoring/pulse` |
 | F-17 | AI brief draft assumptions/warnings are rendered in a caution panel without a live role; draft completion has no status announcement. *(Resolved in Slice 1 / #197: caution panel carries `role="status"` and `.authoring-outcome` carries `data-focus-target role="status"`.)* | Resolved (#197) | P3 | `/authoring` |
@@ -1206,7 +1217,7 @@ the editor link kept in preview. Web tests cover the anchors, focusable headings
 no-practice exit, and the return handoff; an opt-in Playwright test verifies the jump
 at 390px and 1280px.
 
-### Slice 7 — Authoring workspace and candidate review
+### Slice 7 — Authoring workspace and candidate review (Implemented in #214)
 
 **Covers:** F-10, F-11, F-13, F-14 (candidate actions), F-17.
 **SPEC-046:** §4.7, §6.4, §7.2, §7.7.
@@ -1215,6 +1226,23 @@ navigate to a matching URL, preserve disclosure/focus around candidate saves, ad
 confirmation for consequential actions, and announce draft results. Acceptance: an
 author can draft, generate, filter, and act on a candidate without losing the working
 context or URL.
+
+**Implemented (#214):**
+- The brief form carries the active queue stage as a hidden `stage` field; the draft
+  and generation failure renders read it back, so the queue filter, the rendered rows,
+  and the URL agree instead of silently resetting to "All" (F-10).
+- The workspace Pulse action keeps its inline `#main` swap but pushes
+  `/authoring/pulse`, so the address bar matches the Pulse page it renders and
+  Back/refresh stay coherent (F-11).
+- A candidate edit save reopens the edit disclosure server-side and names the outcome
+  message as the focus target; `authoring-scroll.js` also remembers which
+  `data-disclosure-id` disclosures were open — including the revision history — and
+  restores them alongside the scroll offset (F-13).
+- Reject and withdraw now require a second, explicit step: the quiet secondary action
+  is a native `<details>` summary, and the confirming control is a danger button, which
+  works without JavaScript (F-14).
+- F-17 (draft result announcement) remains open: the draft outcome still renders in a
+  `role="status"` panel that is created after the swap.
 
 ### Slice 8 — Learning Guide authoring (Implemented in #215)
 
@@ -1300,9 +1328,9 @@ classification to RD where a defect is confirmed.
 | S13 | Move a guide section up/down and remove a section. | The affected section/neighbour stays in view; confirmation is required for remove; status is announced. | UR (F-01/F-14) | Act on a middle section; record scroll/focus and confirmation. |
 | S14 | Search images for a section. | Candidates replace only the target region; search button keeps focus; no page jump. | UR | Search; record scroll, focus, candidates region. |
 | S15 | Publish a guide with validation errors. | Errors are visible near the publication controls or focused; the author is not returned to an unrelated top section. | UR (F-01) | Remove required content, Publish; record scroll/focus/error position. |
-| S16 | Approve, reject, edit, and select a stimulus on a candidate. | Scroll returns to the same candidate region; success/error is announced; edit disclosure state is predictable. | UR (F-13/F-14) | For each action, record scroll, active element, message visibility, details open state. |
-| S17 | Draft the brief/one field, then generate a candidate with an error. | Fields update/preserve; active queue stage survives; error is announced; page does not lose the brief. | UR (F-10/F-17) | Draft, select a stage, submit invalid generation; record stage, values, scroll/focus. |
-| S18 | Start Pulse curation from the workspace, then use Back/Forward. | Visible page and URL match; Back returns to the workspace; the accepted job is not lost. | UR (F-11) | Click Curate from `/authoring`; record URL/content; use Back/Forward. |
+| S16 | Approve, reject, edit, and select a stimulus on a candidate. | Scroll returns to the same candidate region; success/error is announced; edit disclosure state is predictable. | Resolved (#214) | Inspected in Chromium at 390×844: saving an edit returns with the edit and revision-history disclosures open, focus on the "saved as revision N" outcome, and the previous scroll offset. Reject no longer fires on one click: the secondary summary opens a confirmation with a danger button. Web tests cover the disclosure markup, `data-editor-focus`, and the confirmation. |
+| S17 | Draft the brief/one field, then generate a candidate with an error. | Fields update/preserve; active queue stage survives; error is announced; page does not lose the brief. | Resolved (#214, stage) | Web test submits a draft and a rejected brief from `?stage=awaiting` and `rejected` and asserts the re-rendered queue marks the same filter `aria-current`. |
+| S18 | Start Pulse curation from the workspace, then use Back/Forward. | Visible page and URL match; Back returns to the workspace; the accepted job is not lost. | Resolved (#214) | Inspected in Chromium at 390×844: clicking Curate from `/authoring` ends on `/authoring/pulse` with the Pulse page rendered, and Back returns to `/authoring`; the job lives on the server, so refresh shows it. |
 | S19 | Leave the Pulse page while a job runs, return later, and let it finish. | Job status is retrieved; terminal report is visible without losing the author's place unnecessarily. | UR (F-16) | Start job, navigate away/back, wait for terminal state; record reload/scroll/focus/report. |
 | S20 | On mobile, focus the practice textarea, request textarea, and guide editor fields with the keyboard open. | The field and submit action remain reachable; no horizontal overflow; viewport changes do not jump. | UR | Emulate 390×844 and 360×800; record scroll, element visibility, `document.documentElement.scrollWidth`. |
 | S21 | Keyboard-only tour of the shared shell and each page's primary action. | Skip link, nav, cards, forms, details, filters, and actions are reachable with visible focus in a sensible order. | UR | Tab through; record focus order and any traps. |

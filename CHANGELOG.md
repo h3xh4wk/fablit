@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SPEC-046 (Slice 7) — Authoring workspace and candidate review continuity**: an author can draft, generate, filter, and act on a candidate without losing working context or ending up on a URL that does not match the page.
+  - **Queue stage survives actions:** the brief form carries the active candidate-queue filter as a hidden `stage` field, and the draft and generation failure renders read it back, so the filter, the rendered rows, and the URL agree instead of resetting to "All" (F-10).
+  - **Curation URL matches content:** starting "Curate this week's news" from `/authoring` still swaps in the Pulse page, but now pushes `/authoring/pulse`, so Back, Forward, and refresh show the page the address bar names; the job is persisted server-side, so refresh keeps the accepted run (F-11).
+  - **Candidate disclosures stay open:** saving an edit reopens the edit disclosure server-side and names the outcome message (`#candidate-outcome`) as the focus target, while `app/static/js/authoring-scroll.js` remembers which `data-disclosure-id` disclosures were open — including revision history — and restores them with the existing scroll offset (F-13).
+  - **Consequential actions ask first:** reject and withdraw now require a second explicit step inside a native `<details>` disclosure (`class="confirm-action"`) with a distinct danger button, matching the guide archive/remove pattern and working without JavaScript (F-14).
+  - **Tests:** web tests cover the stage hidden field and failure re-render, the curation `hx-push-url`, the reopened edit disclosure and focus target, and the confirmation markup; the flows were inspected in Chromium at 390×844 (curate URL and Back, edit save with both disclosures open and focus on the outcome, reject confirmation). See issue [#214](https://github.com/h3xh4wk/fablit/issues/214).
+
 - **SPEC-046 (Slice 5) — Pulse and story-response continuity**: saving a private story response now lands on the story you saved, and a save that fails keeps you where you were.
   - **Saved in place:** the confirmation moved out of the page header and into the saved story card, so the confirmation and the story are one view. It is the single `data-focus-target` on the page with `data-focus-scroll`, so the boosted body swap reveals the saved card instead of jumping to the top of the feed.
   - **Failure keeps your place:** a validation or persistence failure re-renders the feed with the error alert as the focus/reveal target inside the reopened composer on the same card, with your words preserved.

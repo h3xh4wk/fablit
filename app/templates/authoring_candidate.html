@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ view.title }} — Internal Authoring Workspace — Fablit{% endblock %}
 {% block content %}
-<article class="intention">
+<article class="intention" data-editor-focus="{{ focus_target or '' }}">
   {% include "_authoring_nav.html" %}
 
   <a class="authoring-back" href="{{ view.queue_url }}">
@@ -21,7 +21,7 @@
   {% endif %}
 
   {% if message %}
-  <div class="authoring-outcome"{% if not error %} data-focus-target{% endif %} role="status">
+  <div class="authoring-outcome" id="candidate-outcome"{% if not error %} data-focus-target{% endif %} role="status">
     <p>{{ message }}</p>
   </div>
   {% endif %}
@@ -242,9 +242,16 @@
       {% endif %}
 
       {% if view.can_reject %}
-      <form method="post" action="/authoring/candidates/{{ candidate.id }}/reject">
-        <button type="submit" class="button button--secondary">Reject Candidate</button>
-      </form>
+      <details class="confirm-action" data-confirm="reject-candidate">
+        <summary class="button button--secondary">Reject Candidate</summary>
+        <form method="post" action="/authoring/candidates/{{ candidate.id }}/reject">
+          <p class="form-hint">
+            Rejecting closes this candidate for review. The draft is kept, and
+            editing it reopens the candidate.
+          </p>
+          <button type="submit" class="button button--danger">Confirm reject candidate</button>
+        </form>
+      </details>
       {% endif %}
 
       {% if view.can_publish %}
@@ -254,9 +261,16 @@
       {% endif %}
 
       {% if view.can_withdraw %}
-      <form method="post" action="/authoring/candidates/{{ candidate.id }}/withdraw">
-        <button type="submit" class="button button--secondary">Withdraw from Library</button>
-      </form>
+      <details class="confirm-action" data-confirm="withdraw-candidate">
+        <summary class="button button--secondary">Withdraw from Library</summary>
+        <form method="post" action="/authoring/candidates/{{ candidate.id }}/withdraw">
+          <p class="form-hint">
+            Withdrawing removes this practice from the learner library. Learners
+            can no longer open it; completed learner history stays readable.
+          </p>
+          <button type="submit" class="button button--danger">Confirm withdraw from library</button>
+        </form>
+      </details>
       {% endif %}
     </div>
   </section>
@@ -311,7 +325,8 @@
   <section class="authoring-section" aria-labelledby="edit-heading">
     <h2 id="edit-heading" class="subheading authoring-section__heading">Revise this candidate</h2>
 
-    <details class="form-optional-group">
+    <details class="form-optional-group" id="edit-details"
+             data-disclosure-id="edit"{% if open_disclosure == 'edit' %} open{% endif %}>
       <summary>
         Edit the draft
         <span class="form-hint">— saving revalidates the content and records a new revision</span>
@@ -398,7 +413,8 @@
     </details>
 
     {% if candidate.history %}
-    <details class="form-optional-group">
+    <details class="form-optional-group" id="history-details"
+             data-disclosure-id="history">
       <summary>
         Revision history
         <span class="form-hint">— {{ candidate.history|length }} earlier revision{{ "" if candidate.history|length == 1 else "s" }}</span>

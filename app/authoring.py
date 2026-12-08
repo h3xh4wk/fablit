@@ -96,7 +96,7 @@ class InvalidStimulusSelectionError(ValueError):
 
 
 #: Form controls that belong to AI brief drafting, not to the brief schema.
-_BRIEF_DRAFT_CONTROLS = frozenset({"notes", "replace"})
+_BRIEF_DRAFT_CONTROLS = frozenset({"notes", "replace", "stage"})
 
 #: Safe retry guidance appended to every HTML brief-drafting failure (SPEC-040 §7).
 _DRAFT_RETRY_HINT = (
@@ -927,6 +927,20 @@ _AUTHORING_QUEUE_FILTERS: tuple[tuple[str, str], ...] = (
 
 _AUTHORING_QUEUE_KEYS = frozenset(key for key, _ in _AUTHORING_QUEUE_FILTERS)
 
+
+def _submitted_stage(values: Mapping[str, object]) -> str | None:
+    """Read the queue filter a workspace action was submitted from (F-10).
+
+    The brief form carries the active stage as a hidden field, so a draft or
+    generation failure re-renders the filter the author was working in instead
+    of silently resetting the queue to "all".
+    """
+    raw = values.get("stage")
+    if isinstance(raw, str) and raw in _AUTHORING_QUEUE_KEYS:
+        return raw
+    return None
+
+
 _STATUS_PRESENTATION: dict[str, tuple[str, str]] = {
     "candidate": ("Awaiting your decision", "caution"),
     "approved": ("Approved for the library", "success"),
@@ -1110,6 +1124,7 @@ def _render_workspace(
     draft_assumptions: Iterable[str] = (),
     draft_warnings: Iterable[str] = (),
     replace_edits: bool = False,
+    stage: str | None = None,
     status_code: int = status.HTTP_200_OK,
 ) -> Response:
     """Render the workspace: the authoring brief and the candidate queue."""
@@ -1129,7 +1144,7 @@ def _render_workspace(
             "queue": _queue_view(
                 candidates,
                 _publication_map(request),
-                selected=request.query_params.get("stage", "all"),
+                selected=stage or request.query_params.get("stage", "all"),
             ),
         },
         status_code=status_code,
@@ -1142,9 +1157,16 @@ def _candidate_page(
     *,
     message: str | None = None,
     error: str | None = None,
+    focus_target: str | None = None,
+    open_disclosure: str | None = None,
     status_code: int = status.HTTP_200_OK,
 ) -> Response:
-    """Render one candidate: its stage, its content, and its next action."""
+    """Render one candidate: its stage, its content, and its next action.
+
+    ``focus_target`` and ``open_disclosure`` keep the author's working context
+    after an action. Both are derived from the action that was taken, never
+    from submitted values, so they cannot point at arbitrary markup (F-13).
+    """
     publication = _publication_map(request).get(candidate.id)
     return templates.TemplateResponse(
         request,
@@ -1156,6 +1178,8 @@ def _candidate_page(
             "view": _candidate_view(candidate, publication),
             "message": message,
             "error": error,
+            "focus_target": focus_target,
+            "open_disclosure": open_disclosure,
         },
         status_code=status_code,
     )
@@ -1175,6 +1199,7 @@ def _generation_failure_response(
     status_code: int,
     detail: str,
     notes: str | None = None,
+    stage: str | None = None,
 ) -> Response:
     """Keep the submitted brief on screen when generation fails (FIX-9).
 
@@ -1195,6 +1220,7 @@ def _generation_failure_response(
         error=f"{detail} {_GENERATION_RETRY_HINT}",
         brief=brief_values,
         notes=notes,
+        stage=stage,
         status_code=status_code,
     )
 
@@ -1336,6 +1362,7 @@ def _draft_failure_response(
     status_code: int,
     detail: str,
     replace_edits: bool = False,
+    stage: str | None = None,
 ) -> Response:
     """Keep the author's notes and values on screen when drafting fails.
 
@@ -1356,6 +1383,7 @@ def _draft_failure_response(
         brief=values,
         notes=notes,
         replace_edits=replace_edits,
+        stage=stage,
         status_code=status_code,
     )
 
@@ -1494,6 +1522,7 @@ async def authoring_draft_brief(request: Request) -> Response:
 
     values = await _submitted_values(request)
     current = _brief_form_values(values)
+    stage = _submitted_stage(values)
     try:
         notes, target_field, replace = _draft_request_parts(values)
     except InvalidDraftInputError as error:
@@ -1503,6 +1532,7 @@ async def authoring_draft_brief(request: Request) -> Response:
             notes=str(values.get("notes") or ""),
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(error),
+            stage=stage,
         )
 
     if not notes.strip():
@@ -1516,6 +1546,7 @@ async def authoring_draft_brief(request: Request) -> Response:
                 "a draft. Partial notes are fine."
             ),
             replace_edits=replace,
+            stage=stage,
         )
     if len(notes) > MAX_NOTES_CHARS:
         return _draft_failure_response(
@@ -1528,6 +1559,7 @@ async def authoring_draft_brief(request: Request) -> Response:
                 "characters. Shorten them and try again."
             ),
             replace_edits=replace,
+            stage=stage,
         )
 
     ai_provider = getattr(request.app.state, "authoring_ai_provider", None)
@@ -1539,6 +1571,7 @@ async def authoring_draft_brief(request: Request) -> Response:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The AI brief drafting service is not configured.",
             replace_edits=replace,
+            stage=stage,
         )
 
     drafting_request = BriefDraftingRequest(
@@ -1562,6 +1595,7 @@ async def authoring_draft_brief(request: Request) -> Response:
             status_code=error.status_code,
             detail=str(error.detail),
             replace_edits=replace,
+            stage=stage,
         )
 
     if not isinstance(result, Mapping):
@@ -1575,6 +1609,7 @@ async def authoring_draft_brief(request: Request) -> Response:
                 "Nothing was changed."
             ),
             replace_edits=replace,
+            stage=stage,
         )
     try:
         draft = parse_brief_draft(result)
@@ -1595,6 +1630,7 @@ async def authoring_draft_brief(request: Request) -> Response:
                 "be used. Nothing was changed."
             ),
             replace_edits=replace,
+            stage=stage,
         )
 
     merged, applied, kept = _merge_brief_draft(
@@ -1612,6 +1648,7 @@ async def authoring_draft_brief(request: Request) -> Response:
                 "unchanged."
             ),
             replace_edits=replace,
+            stage=stage,
         )
 
     if target_field is not None:
@@ -1658,6 +1695,7 @@ async def authoring_draft_brief(request: Request) -> Response:
         draft_assumptions=draft.assumptions,
         draft_warnings=draft.warnings,
         replace_edits=replace,
+        stage=stage,
     )
 
 
@@ -1673,7 +1711,9 @@ async def authoring_generate(request: Request) -> Response:
     submitted = await _submitted_values(request)
     raw_notes = submitted.get("notes")
     notes = raw_notes if isinstance(raw_notes, str) else None
-    # Drafting controls travel with the same form but are not brief fields.
+    stage = _submitted_stage(submitted)
+    # Drafting and queue controls travel with the same form but are not brief
+    # fields.
     brief_values: Mapping[str, object] = {
         key: value
         for key, value in submitted.items()
@@ -1701,6 +1741,7 @@ async def authoring_generate(request: Request) -> Response:
             error=message,
             brief=_brief_form_values(submitted),
             notes=notes,
+            stage=stage,
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
@@ -1712,6 +1753,7 @@ async def authoring_generate(request: Request) -> Response:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The AI generation service is not configured.",
             notes=notes,
+            stage=stage,
         )
     try:
         result = await _invoke_ai_provider(request, ai_provider, brief)
@@ -1728,6 +1770,7 @@ async def authoring_generate(request: Request) -> Response:
             status_code=error.status_code,
             detail=str(error.detail),
             notes=notes,
+            stage=stage,
         )
     candidate = _attach_stimulus_options(request, candidate)
     try:
@@ -1745,6 +1788,7 @@ async def authoring_generate(request: Request) -> Response:
             message="The authoring candidate store is temporarily unavailable.",
             brief=_brief_form_values(submitted),
             notes=notes,
+            stage=stage,
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
@@ -2026,6 +2070,8 @@ async def authoring_edit_candidate(request: Request, candidate_id: str) -> Respo
             request,
             edited,
             message=f"“{edited.title}” was saved as revision {edited.revision}.",
+            focus_target="candidate-outcome",
+            open_disclosure="edit",
         )
     return JSONResponse(
         _candidate_payload(edited, _publication_map(request).get(edited.id)),
