@@ -91,6 +91,18 @@ def _story_response_hrefs(html: str) -> list[str]:
     return re.findall(r'href="(/history/story-responses/[^"]+)"', html)
 
 
+def _card_html(html: str, story_id: UUID) -> str:
+    """Return the rendered markup of one story card, without its neighbours."""
+    marker = f'id="story-{story_id}"'
+    assert marker in html, "story card not rendered"
+    card = html.split(marker, 1)[1]
+    return card.split("</li>", 1)[0]
+
+
+def _matches(pattern: str, html: str) -> bool:
+    return re.search(pattern, html, re.DOTALL) is not None
+
+
 def _repository(app: FastAPI) -> StoryResponseRepository:
     repository = app.state.story_response_repository
     assert isinstance(repository, StoryResponseRepository)
@@ -285,6 +297,113 @@ def test_a_forged_saved_parameter_does_not_confirm_another_learners_response() -
 
     assert forged.status_code == 200
     assert "Saved." not in forged.text
+
+
+# --- Confirmation, focus, and continuity -------------------------------------
+
+
+def test_saved_response_confirms_inside_the_saved_story_card() -> None:
+    """SPEC-046 Slice 5 / F-06: confirmation and saved story share one view.
+
+    The confirmation lives in the saved card and is the focus target after the
+    redirect, so a boosted swap cannot leave the learner at the top of the feed.
+    """
+    client, app = _client()
+    story = make_story()
+    _save_story(app, story)
+
+    feed = client.get("/pulse")
+    saved = client.post(
+        f"/pulse/stories/{story.story_id}/responses",
+        data={
+            "response_text": "A quiet observation about repair.",
+            "request_id": _response_token(feed.text),
+        },
+        follow_redirects=False,
+    )
+    page = client.get(saved.headers["location"])
+    card = _card_html(page.text, story.story_id)
+
+    assert saved.status_code == 303
+    assert saved.headers["location"].endswith(f"#story-{story.story_id}")
+    assert page.text.count("Saved.") == 1
+    assert "Saved. Your response is in" in card
+    assert 'href="/history"' in card
+    assert _matches(
+        r'class="[^"]*story-response__saved[^"]*"[^>]*role="status"[^>]*'
+        r"data-focus-target[^>]*data-focus-scroll",
+        card,
+    )
+    # One focus target only, so the reveal cannot land on a different card.
+    assert page.text.count("data-focus-target") == 1
+
+
+def test_failed_save_keeps_the_learner_at_the_same_card_with_the_draft() -> None:
+    """SPEC-046 Slice 5 / F-07: a failed save keeps the learner's place."""
+    client, app = _client()
+    story = make_story()
+    _save_story(app, story)
+    app.state.story_response_repository = FailingStoryResponseRepository()
+    text = "The words the learner does not want to lose."
+
+    feed = client.get("/pulse")
+    failed = client.post(
+        f"/pulse/stories/{story.story_id}/responses",
+        data={"response_text": text, "request_id": _response_token(feed.text)},
+        follow_redirects=False,
+    )
+    card = _card_html(failed.text, story.story_id)
+
+    assert failed.status_code == 503
+    assert _matches(
+        r'class="[^"]*validation-panel--error[^"]*"[^>]*role="alert"[^>]*'
+        r"data-focus-target[^>]*data-focus-scroll",
+        card,
+    )
+    assert '<details class="story-response" open>' in card
+    assert text in card
+    assert failed.text.count("data-focus-target") == 1
+    assert "Saved." not in failed.text
+
+
+def test_category_filter_renders_no_continuation_target_and_closed_composers() -> None:
+    """Filter navigation is a fresh page: top of feed, active chip, no draft."""
+    client, app = _client()
+    story = make_story()
+    _save_story(app, story)
+
+    page = client.get(f"/pulse?category={NewsCategory.TEXTILES.value}")
+
+    assert page.status_code == 200
+    assert page.text.count('aria-current="true"') == 1
+    assert page.text.count("data-focus-target") == 0
+    assert "story-response__saved" not in page.text
+    assert " open>" not in page.text
+    assert "<textarea" in page.text
+
+
+def test_confirmation_falls_back_to_the_page_when_story_is_filtered_out() -> None:
+    """The saved story may not be in the current category view at all."""
+    client, app = _client()
+    story = make_story(categories=(NewsCategory.TEXTILES,))
+    _save_story(app, story)
+
+    feed = client.get("/pulse")
+    saved = client.post(
+        f"/pulse/stories/{story.story_id}/responses",
+        data={
+            "response_text": "A quiet observation about repair.",
+            "request_id": _response_token(feed.text),
+        },
+        follow_redirects=False,
+    )
+    saved_url = saved.headers["location"].split("#")[0]
+    page = client.get(f"{saved_url}&category={NewsCategory.INDIAN_CRAFT.value}")
+
+    assert page.status_code == 200
+    assert "Saved. Your response to" in page.text
+    assert story.headline in page.text
+    assert "story-response__saved" not in page.text
 
 
 # --- Validation and failure --------------------------------------------------

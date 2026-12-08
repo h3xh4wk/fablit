@@ -15,7 +15,11 @@
  * - A focused target may opt into a minimal reveal with [data-focus-scroll].
  *   It is scrolled into view only when it falls outside the viewport, using
  *   the nearest edge rather than jumping the page to the top. This is used by
- *   the in-place practice feedback handoff (#202).
+ *   the in-place practice feedback handoff (#202) and by the saved story
+ *   response in a boosted body swap (#212).
+ * - The reveal is applied on the next frame. ``htmx:afterSettle`` is
+ *   dispatched before HTMX applies its own boost scroll (``show: top``), so
+ *   revealing synchronously would be undone by that reset.
  */
 (() => {
   "use strict";
@@ -53,10 +57,17 @@
   }
 
   function revealElement(element) {
-    try {
-      element.scrollIntoView({ block: "nearest", inline: "nearest" });
-    } catch (_error) {
-      element.scrollIntoView();
+    const reveal = () => {
+      try {
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } catch (_error) {
+        element.scrollIntoView();
+      }
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(reveal);
+    } else {
+      window.setTimeout(reveal, 0);
     }
   }
 

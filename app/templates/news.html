@@ -15,6 +15,7 @@
   {% endif %}
 
   {% if view.saved_story_headline %}
+  {# Fallback only: the usual confirmation sits inside the saved card. #}
   <div class="validation-panel validation-panel--ok" role="status">
     <p>
       Saved. Your response to “{{ view.saved_story_headline }}” is in
@@ -74,6 +75,16 @@
       <div class="card__heading">
         <h2 class="card__title">{{ story.headline }}</h2>
       </div>
+
+      {% if story.is_saved %}
+      <div class="validation-panel validation-panel--ok story-response__saved"
+           role="status" data-focus-target data-focus-scroll>
+        <p>
+          Saved. Your response is in <a href="/history">your private history</a>.
+        </p>
+      </div>
+      {% endif %}
+
       <p class="card__invitation">{{ story.summary }}</p>
 
       <div class="practice__intention">
@@ -93,7 +104,8 @@
               action="/pulse/stories/{{ story.story_id }}/responses"
               hx-disabled-elt="find button" hx-sync="this:drop">
           {% if story.has_response_error %}
-          <p class="validation-panel validation-panel--error" role="alert">
+          <p class="validation-panel validation-panel--error" role="alert"
+             data-focus-target data-focus-scroll>
             {{ view.response_error }}
           </p>
           {% endif %}

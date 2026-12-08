@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SPEC-046 (Slice 5) — Pulse and story-response continuity**: saving a private story response now lands on the story you saved, and a save that fails keeps you where you were.
+  - **Saved in place:** the confirmation moved out of the page header and into the saved story card, so the confirmation and the story are one view. It is the single `data-focus-target` on the page with `data-focus-scroll`, so the boosted body swap reveals the saved card instead of jumping to the top of the feed.
+  - **Failure keeps your place:** a validation or persistence failure re-renders the feed with the error alert as the focus/reveal target inside the reopened composer on the same card, with your words preserved.
+  - **Reveal timing:** `app/static/js/htmx-focus.js` applies its existing opt-in reveal on the next animation frame, because HTMX dispatches `htmx:afterSettle` before its own boosted `show: top` scroll. No new scroll-restoration script, sticky UI, or offset compensation was introduced.
+  - **Filter navigation unchanged:** category chips stay plain boosted navigation that starts at the feed top with `aria-current="true"` on the active chip; the page carries no continuation target, and the composer is closed on a fresh filter view. A page-level confirmation remains only as a fallback when the saved story is not in the filtered view.
+  - **Tests:** web tests cover the in-card confirmation and single focus target, the failure focus target and reopened composer, the filter page's absence of continuation targets, and the fallback; an opt-in Playwright test saves and fails a response at 390×844 and 1280×800. See issue [#212](https://github.com/h3xh4wk/fablit/issues/212).
+
 - **SPEC-046 (Slice 4) — History and review scanning**: completed practice on `/history` is grouped into calendar-month sections (newest month first) so a learner can find a recent practice by scanning group headings rather than every row.
   - **Grouping:** a pure application helper arranges the existing newest-first entries into `PracticeHistoryGroup` values, rendered as labelled `h2` sections with `h3` entries. It is server-rendered — no filters, client state, counts, progress, or new persistence fields — and the private story-response section stays separate and explained.
   - **Mobile scanning:** below 40rem the row title and date stack, the date may wrap, and row padding tightens, so a long history needs fewer screens.

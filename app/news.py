@@ -60,7 +60,7 @@ from fablit.application.story_responses import (
     new_story_response_request_id,
     save_story_response,
 )
-from fablit.domain import InvalidStoryResponseError
+from fablit.domain import InvalidStoryResponseError, StoryResponse
 from fablit.domain.story_response import MAX_STORY_RESPONSE_CHARS
 from fablit.platform.task_auth import (
     OidcVerifier,
@@ -139,12 +139,15 @@ def _story_view(
     response_request_id: str,
     draft_text: str = "",
     has_response_error: bool = False,
+    is_saved: bool = False,
 ) -> dict[str, Any]:
     """Shape one persisted story for safe learner rendering.
 
     The story identity is exposed only so the inline "Try this" form can post
     back to its own story. The learner's response text is echoed only for the
     story whose save failed, so an error never loses the learner's words.
+    ``is_saved`` marks the story whose response was just saved, so the
+    confirmation and its focus target live inside that card (SPEC-046 §7.2).
     """
     return {
         "story_id": str(story.story_id),
@@ -159,6 +162,7 @@ def _story_view(
         "response_request_id": response_request_id,
         "draft_text": draft_text,
         "has_response_error": has_response_error,
+        "is_saved": is_saved,
         "headline": story.headline,
         "summary": story.summary,
         "source_name": story.source_name,
@@ -187,6 +191,7 @@ def _feed_view(
     response_draft_text: str = "",
     response_request_id: str | None = None,
     response_error: str | None = None,
+    saved_story_id: UUID | None = None,
     saved_story_headline: str | None = None,
 ) -> dict[str, Any]:
     """Build the feed, its category filter, and the graceful empty state."""
@@ -198,6 +203,9 @@ def _feed_view(
         tuple(story for story in stories if selected in story.categories)
         if selected is not None
         else stories
+    )
+    saved_is_visible = saved_story_id is not None and any(
+        story.story_id == saved_story_id for story in visible
     )
     filters = [
         {
@@ -237,6 +245,7 @@ def _feed_view(
                     response_error is not None
                     and response_draft_story_id == story.story_id
                 ),
+                is_saved=saved_is_visible and story.story_id == saved_story_id,
             )
             for story in visible
         ],
@@ -246,7 +255,11 @@ def _feed_view(
         "has_any_stories": bool(stories),
         "max_response_chars": MAX_STORY_RESPONSE_CHARS,
         "response_error": response_error or "",
-        "saved_story_headline": saved_story_headline or "",
+        # The saved confirmation belongs to the saved card; the page-level note
+        # is a fallback for the rare case where that card is not in this view.
+        "saved_story_headline": (
+            "" if saved_is_visible else (saved_story_headline or "")
+        ),
     }
 
 
@@ -262,7 +275,7 @@ def _load_stories(request: Request) -> tuple[tuple[NewsStory, ...], bool]:
         return (), True
 
 
-def _saved_story_headline(request: Request, saved: str | None) -> str | None:
+def _saved_response(request: Request, saved: str | None) -> StoryResponse | None:
     """Confirm a saved response only when it belongs to this learner.
 
     The redirect carries the opaque response identity, not learner identity or
@@ -280,14 +293,13 @@ def _saved_story_headline(request: Request, saved: str | None) -> str | None:
     if repository is None:
         return None
     try:
-        response = get_story_response(
+        return get_story_response(
             repository,
             learner_id=learner_id_for_request(request),
             response_id=response_id,
         )
     except PersistenceError:
         return None
-    return response.story_headline if response is not None else None
 
 
 def _render_feed(
@@ -343,11 +355,15 @@ async def news_feed(
 ) -> Response:
     """Render the learner-facing curated feed from persisted stories only."""
     stories, unavailable = _load_stories(request)
+    saved_response = _saved_response(request, saved)
     view = _feed_view(
         stories,
         selected=_selected_category(category),
         unavailable=unavailable,
-        saved_story_headline=_saved_story_headline(request, saved),
+        saved_story_id=saved_response.story_id if saved_response else None,
+        saved_story_headline=(
+            saved_response.story_headline if saved_response else None
+        ),
     )
     return templates.TemplateResponse(request, "news.html", {"view": view})
 
