@@ -8,6 +8,7 @@
   <h1 class="display">{{ view.question }}</h1>
   <p class="lede">Both ways count as practice. Pick the one that fits your moment — you can always change your mind.</p>
 
+  {% if view.modes %}
   <ul class="mode-choice__list">
     {% for mode in view.modes %}
     <li class="mode-choice__item">
@@ -20,6 +21,15 @@
     </li>
     {% endfor %}
   </ul>
+  {% else %}
+  <div class="empty-panel">
+    <h2 class="history__empty-title">No practice shapes just now</h2>
+    <p class="history__empty-note">There aren't any practice shapes available at the moment. The full activity library is still open.</p>
+    <p class="form-actions">
+      <a class="button" href="/">Go to explore <span aria-hidden="true">→</span></a>
+    </p>
+  </div>
+  {% endif %}
 
   <p class="lede">
     Want something more specific? <a href="/practice/request">Request a practice</a>.

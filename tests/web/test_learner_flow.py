@@ -76,6 +76,19 @@ def test_activity_cards_show_invitation_hierarchy() -> None:
     assert len(_activity_hrefs(html)) >= 3
 
 
+def test_activity_card_actions_name_the_activity_they_open() -> None:
+    """Each card's single control says which activity it starts (SPEC-046 F-18)."""
+    with TestClient(app) as client:
+        html = client.get("/").text
+
+    titles = re.findall(r'<h2 class="card__title">([^<]+)</h2>', html)
+    labels = re.findall(r'aria-label="Explore ([^"]+)"', html)
+    assert len(titles) >= 3
+    assert labels == titles
+    # The visible label stays short; the accessible name carries the activity.
+    assert html.count('>Explore <span aria-hidden="true">→</span></a>') == len(titles)
+
+
 def test_activity_cards_expose_no_internal_identifiers() -> None:
     """No internal identifiers or technical metadata in visible card text (§12)."""
     with TestClient(app) as client:
