@@ -1051,7 +1051,7 @@ scroll/focus issues come before cosmetic polish.
 
 ---
 
-## 6. Shared-pattern decisions recommended by this audit
+## 6. Shared-pattern decisions and implementation outcomes
 
 These record the decisions made from the audit and carried through implementation
 Slices 1–9. The page-specific evidence and resulting behaviour are described above
@@ -1067,7 +1067,7 @@ and in §7–§8; this is no longer an open decision list.
 
 ---
 
-## 7. Proposed implementation breakdown (mapped to SPEC-046)
+## 7. Implementation breakdown and delivery record (mapped to SPEC-046)
 
 Each slice should be a separate reviewable issue/PR with template tests and, where
 practical, Playwright coverage.
@@ -1326,7 +1326,7 @@ alone; each fix has either an automated regression test or a recorded manual che
 
 ---
 
-## 8. Browser verification plan
+## 8. Browser verification record
 
 **Status:** performed. The register below was re-run in Chromium 156 on Linux at
 390×844, 768×1024, and 1280×800, on `main` at `fe8af75`; rows that a slice resolved now
