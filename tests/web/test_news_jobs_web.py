@@ -564,6 +564,8 @@ def test_terminal_job_renders_final_report_and_reenables_curation() -> None:
     assert 'data-job-status="succeeded"' in page.text
     assert 'data-job-terminal="true"' in page.text
     assert "Latest curation report" in page.text
+    assert 'id="batch-heading"' in page.text
+    assert "data-focus-target data-focus-scroll" in page.text
     assert "1 fetched, 0 duplicates, 1 published, 0 rejected, 0 failed" in page.text
     assert "Curation already in progress" not in page.text
 
@@ -579,7 +581,10 @@ def test_curation_status_script_is_served_and_wired_into_the_page() -> None:
     assert script.status_code == 200
     assert "authoring/pulse/jobs/" in script.text
     assert 'credentials: "same-origin"' in script.text
-    assert "window.location.reload()" in script.text
+    assert 'htmx.ajax("GET", "/authoring/pulse"' in script.text
+    assert 'swap: "outerHTML"' in script.text
+    assert 'select: "#main"' in script.text
+    assert "window.location.reload()" in script.text  # no-JavaScript fallback
     assert "setTimeout" in script.text
     assert 'provider_retries: "curation-provider-retries"' in script.text
 

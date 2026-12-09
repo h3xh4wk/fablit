@@ -70,6 +70,8 @@ class ArtifactRef:
     content_type: str
     size_bytes: int
     created_at: datetime
+    #: The learner's optional description, used as the review image's alt text.
+    alt_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,8 @@ class SketchbookArtifact:
     data: bytes
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     artifact_id: UUID = field(default_factory=uuid4)
+    #: The learner's optional description of the sketch (SPEC-033 / F-21).
+    alt_text: str = ""
 
     @classmethod
     def from_upload(
@@ -94,6 +98,7 @@ class SketchbookArtifact:
         filename: str,
         content_type: str | None,
         data: bytes,
+        alt_text: str | None = None,
     ) -> SketchbookArtifact:
         """Validate uploaded bytes and construct a private sketch artifact.
 
@@ -147,6 +152,7 @@ class SketchbookArtifact:
             content_type=detected_type,
             size_bytes=len(data),
             data=data,
+            alt_text=" ".join((alt_text or "").split())[:280],
         )
 
     def as_ref(self) -> ArtifactRef:
@@ -163,6 +169,7 @@ class SketchbookArtifact:
             content_type=self.content_type,
             size_bytes=self.size_bytes,
             created_at=self.created_at,
+            alt_text=self.alt_text,
         )
 
 

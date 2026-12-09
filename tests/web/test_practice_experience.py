@@ -225,12 +225,13 @@ def test_successful_submission_still_moves_to_feedback() -> None:
     assert "What you noticed" in response.text
     assert "Try this next" in response.text
     assert 'id="submission-area"' not in response.text
-    # SPEC-046 Slice 2 / #202: the swapped feedback handoff takes focus and
-    # reveals its heading; it does not add a history entry (URL is unchanged).
+    # SPEC-046 F-05: the swapped feedback handoff takes focus and reveals its
+    # heading, and the successful response pushes the addressable feedback URL
+    # so refresh and history return to this view.
     assert '<h1 class="display" data-focus-target data-focus-scroll>' in response.text
     assert "hx-push-url" not in response.text.lower()
     assert "hx-replace-url" not in response.text.lower()
-    assert "hx-push-url" not in {k.lower() for k in response.headers}
+    assert response.headers.get("HX-Push-Url") == href + "/feedback"
 
 
 # --- AC-020-09: completion continuity ------------------------------------------

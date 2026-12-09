@@ -1,7 +1,7 @@
 # UX-003 — Whole-App UX, UI, Navigation and Scroll Audit
 
 **Document ID:** UX-003
-**Status:** Audit complete — Slices 1–9 implemented; F-05 (in-place feedback URL/history) and F-16 (Pulse terminal reload) remain open
+**Status:** Audit complete — Slices 1–9 implemented; F-05 (in-place feedback URL/history) and F-21 (sketch alt text) resolved
 **Date:** 2026-11-04
 **Last verified:** 2026-12-08 (Chromium 156, Linux; 390×844, 768×1024, 1280×800)
 **Specification:** [SPEC-046 — Whole-App UX, UI, Navigation and Scroll Refinement](../../specifications/platform/SPEC-046-whole-app-ux-ui-navigation-scroll-refinement.md)
@@ -491,7 +491,9 @@ a field does not apply rather than omitted.
 ### 4.8 Feedback (full page and in-place partial) — `GET /feedback`
 
 - **Route / template:** `/feedback` → `feedback.html`; HTMX success renders
-  `_feedback_partial.html` into `#submission-area`.
+  `_feedback_partial.html` into `#submission-area` and pushes
+  `/activities/{id}/feedback`, which renders the same partial inside
+  `practice.html` on refresh or history navigation.
 - **User and primary intent:** Learner; read what was noticed, what to think about, and
   what to try next, then continue to reflection.
 - **Entry and exit paths:** Entry from the practice submit (in place) or `/feedback`
@@ -614,14 +616,16 @@ a field does not apply rather than omitted.
 - **Responsive:** Single reading column; stimulus and sketch images are fluid;
   navigation wraps; evidence blocks preserve whitespace and break long words.
 - **Accessibility:** Section h2s, breadcrumb link, meaningful image alt text for
-  stimulus; sketch alt is generic ("Uploaded sketch for this practice") and could be
-  improved. Export button is a real button.
+  stimulus; the sketch image uses the learner's optional description as its alt
+  text, falling back to the filename when no description was provided (F-21).
+  Export button is a real button.
 - **Scroll and focus:** Boosted navigation to top. Export is in-page. No local updates.
 - **Findings:** The review exit paths were re-examined for Slice 4 / #211: the page
   already offers a History breadcrumb and "Back to your practice", plus "Go to
   explore" and a local export. The evidence is readable in one column and the exits do
   not leave the learner stranded, so no additional exit path was added — a deliberate
-  decision rather than an omission. Optional sketch alt-text polish (F-21) remains.
+  decision rather than an omission. F-21 is resolved by the optional sketch
+  description and filename fallback.
 
 ### 4.13 Story response review — `GET /history/story-responses/{response_id}`
 
@@ -867,14 +871,15 @@ a field does not apply rather than omitted.
   aria-atomic="true"`; progress counters are labelled by text; polling errors are shown
   in a hint region. The curation button has a text progress state. No estimated
   completion time is promised.
-- **Scroll and focus:** `news-curation-status.js` polls with bounded delays and calls
-  `window.location.reload()` when the job reaches a terminal state, which is expected
-  to return the author to the top of the page; the report may be below the fold
-  (F-16). From the workspace, the curation form uses `hx-target="#main"
-  hx-select="#main" hx-swap="outerHTML"` but the returned document is the Pulse page,
-  so the URL is expected to remain `/authoring` while the content becomes the Pulse
-  page (F-11).
-- **Findings:** F-11, F-12, F-16, F-20.
+- **Scroll and focus:** `news-curation-status.js` polls with bounded delays. When the
+  job reaches a terminal state it refreshes `#main` in place over HTMX and the shared
+  focus policy moves focus to the final report heading (or the job heading when there
+  is no report), revealing it only when it is outside the viewport (F-16 resolved).
+  A full reload remains the fallback when HTMX is unavailable or the refresh fails.
+  From the workspace, the curation form uses `hx-target="#main" hx-select="#main"
+  hx-swap="outerHTML"` but the returned document is the Pulse page, so the URL is
+  expected to remain `/authoring` while the content becomes the Pulse page (F-11).
+- **Findings:** F-11, F-12, F-16 (resolved), F-20.
 
 ### 4.20 Learning Guides list — `GET /authoring/guides`
 
@@ -1000,7 +1005,7 @@ scroll/focus issues come before cosmetic polish.
 | F-02 | Guide preview renders "Return to the practice" for associated practices, but the return route 404s for an unpublished guide. *(Resolved in Slice 8 / #215 and Slice 6 / #213: unpublished previews offer the editor instead; the reader offers "Return to the practice" only when a published practice is in context, and a guide opened on its own offers a working exit.)* | Resolved (#215, #213) | P1 | `/authoring/guides/{id}/preview`, `/guides/{id}/return-to-practice` |
 | F-03 | Successful in-place practice feedback removes the focused submit button and does not move focus to the feedback heading/status. *(Resolved in Slice 2 / #202: the feedback heading is the `data-focus-target`, and the document fragment keeps it focusable.)* | Resolved (#202) | P1 | `/activities/{id}` + `/activities/{id}/submit` |
 | F-04 | Successful submission replaces the response form inside `#submission-area` with the feedback partial. Because this is a targeted, non-boosted HTMX request, the browser retains the existing scroll position, which may leave the beginning of the feedback outside the viewport. *(Resolved in Slice 2 / #202: the heading also opts into the reveal, so it is scrolled into view when it falls outside the viewport.)* | Resolved (#202) | P1 | `/activities/{id}/submit` |
-| F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. | UR | P2 | `/activities/{id}/submit` |
+| F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. *(Resolved: a successful in-place submission pushes `/activities/{id}/feedback`; that URL renders the same feedback state on refresh, and Back/Forward return to the response form and feedback view respectively.)* | Resolved | P2 | `/activities/{id}/submit`, `/activities/{id}/feedback` |
 | F-06 | Pulse success redirects to `/pulse?saved=...#story-{id}`, but the response form is boosted and HTMX sets `show: top`; the saved story may not be brought into view. *(Resolved in Slice 5 / #212: the confirmation lives in the saved card and is the single focus/reveal target, applied after the boost scroll.)* | Resolved (#212) | P2 | `/pulse` |
 | F-07 | Pulse response validation/persistence errors re-render the whole feed and scroll to top; the reopened composer can be far from the learner's place in a long feed. *(Resolved in Slice 5 / #212: the error alert is the focus/reveal target inside the reopened composer on the same card, with the draft preserved.)* | Resolved (#212) | P2 | `/pulse` |
 | F-08 | Feedback Save/Skip row nests a `<form>` inside `<p class="form-actions">`, which is invalid HTML and may separate the Skip control from the action row. *(Resolved in Slice 2B / #203: the row is a `div` and the skip form is an inline form in the same action group.)* | Resolved (#203) | P2 | `feedback.html`, `_feedback_partial.html` |
@@ -1011,12 +1016,12 @@ scroll/focus issues come before cosmetic polish.
 | F-13 | Candidate edit and revision-history `<details>` re-render collapsed after save; scroll is restored but the working disclosure and focus are not. *(Resolved in Slice 7 / #214: the server reopens the edit disclosure and names the outcome message as the focus target; the page script restores the other open disclosures with the scroll position.)* | Resolved (#214) | P2 | `/authoring/candidates/{id}` |
 | F-14 | Reject, withdraw, remove section, remove image, and archive have no confirmation and use the same quiet secondary style as non-destructive actions. *(Resolved: guide actions in Slice 8 / #215; candidate reject and withdraw in Slice 7 / #214 — both use a second explicit step inside a native `<details>` disclosure with a distinct danger button.)* | Resolved (#215, #214) | P2 | Candidate and guide authoring |
 | F-15 | The guide editor is one very long page with no outline, section navigation, or compact section summary. *(Resolved in Slice 8 / #215: compact outline with jump links and per-section summaries.)* | Resolved (#215) | P2 | `/authoring/guides/{id}` |
-| F-16 | Terminal Pulse job status triggers a full `window.location.reload()`, returning the author to the top; the final report can be below the fold. | UR | P2 | `/authoring/pulse` |
+| F-16 | Terminal Pulse job status triggers a full `window.location.reload()`, returning the author to the top; the final report can be below the fold. *(Resolved: `news-curation-status.js` refreshes `#main` in place over HTMX and the final report heading is the focus/reveal target; a full reload is only the fallback when HTMX is unavailable or the refresh fails.)* | Resolved | P2 | `/authoring/pulse` |
 | F-17 | AI brief draft assumptions/warnings are rendered in a caution panel without a live role; draft completion has no status announcement. *(Resolved in Slice 1 / #197: caution panel carries `role="status"` and `.authoring-outcome` carries `data-focus-target role="status"`.)* | Resolved (#197) | P3 | `/authoring` |
 | F-18 | Dashboard and mode-choice pages have no empty state if no activities are available (demo content normally prevents this). *(Resolved in Slice 3 / #210: both surfaces render the shared empty panel with an explicit next action, and the mobile card keeps its Explore link above the preview image. Verified in Chromium at 390×844 and 1280×800.)* | Resolved (#210) | P3 | `/`, `/practice` |
 | F-19 | History is a single undifferentiated list with no grouping or filters as it grows; review has only History/Explore exits. *(Resolved in Slice 4 / #211: completed practice is grouped by calendar month in server-rendered sections, the flat list is gone, and mobile rows stack their date instead of holding it on one line. Review exits were reviewed and judged sufficient.)* | Resolved (#211) | P3 | `/history` |
 | F-20 | Boosted page navigation and boosted error swaps remove the focused element and do not move focus to the new page's h1/main; keyboard and screen-reader users may lose their place. *(Resolved in Slice 1 / #197 via `app/static/js/htmx-focus.js` and `[data-focus-target]` markers.)* | Resolved (#197) | P1 | Shared shell, all pages |
-| F-21 | The review sketch image uses a generic alt text ("Uploaded sketch for this practice.") rather than describing the image. | OP | P3 | `/history/{completion_id}` |
+| F-21 | The review sketch image uses a generic alt text ("Uploaded sketch for this practice.") rather than describing the image. *(Resolved: the upload form accepts an optional sketch description used as the review alt text, with the filename as fallback.)* | Resolved | P3 | `/history/{completion_id}` |
 
 ### 5.1 What is intentionally not a finding
 
@@ -1085,13 +1090,14 @@ visible; back/forward behaviour is documented and tested.
   heading is revealed only when it falls outside the viewport, and unrelated or
   polling swaps still never steal focus. This is not a generic scroll-restoration
   script.
-- **History/URL decision:** the in-place feedback state deliberately keeps the
-  current `/activities/{id}` URL and adds no history entry. Representing feedback
-  in the URL would require the practice lifecycle to serve feedback state from
-  the activity URL; that lifecycle change is out of scope. Feedback remains
-  reachable at `/feedback`, Back/Forward keep native browser behaviour, and a
-  refresh deliberately reopens the activity. No `hx-push-url` or comparable
-  header is used.
+- **History/URL decision (F-05 resolved):** a successful in-place submission
+  returns `HX-Push-Url: /activities/{id}/feedback`, so the feedback state becomes
+  the current history entry. `GET /activities/{id}/feedback` renders the same
+  feedback partial inside the practice page when the current feedback belongs
+  to that activity; refresh keeps the feedback view, Back returns to the
+  response form, and Forward returns to the feedback view. The canonical full
+  page remains at `/feedback` for the no-JavaScript redirect. Feedback for a
+  different activity is never exposed through the pushed URL.
 
 **Implemented (#203):**
 - Feedback Save and Skip are siblings in a `<div class="form-actions">`; the Skip
@@ -1352,7 +1358,7 @@ through roles, attributes, and computed values as recorded in §8.2.
 | S16 | Approve, reject, edit, and select a stimulus on a candidate. | Scroll returns to the same candidate region; success/error is announced; edit disclosure state is predictable. | Resolved (#214) | Inspected in Chromium at 390×844: saving an edit returns with the edit and revision-history disclosures open, focus on the "saved as revision N" outcome, and the previous scroll offset. Reject no longer fires on one click: the secondary summary opens a confirmation with a danger button. Web tests cover the disclosure markup, `data-editor-focus`, and the confirmation. |
 | S17 | Draft the brief/one field, then generate a candidate with an error. | Fields update/preserve; active queue stage survives; error is announced; page does not lose the brief. | Resolved (#214, stage) | Web test submits a draft and a rejected brief from `?stage=awaiting` and `rejected` and asserts the re-rendered queue marks the same filter `aria-current`. |
 | S18 | Start Pulse curation from the workspace, then use Back/Forward. | Visible page and URL match; Back returns to the workspace; the accepted job is not lost. | Resolved (#214) | Inspected in Chromium at 390×844: clicking Curate from `/authoring` ends on `/authoring/pulse` with the Pulse page rendered, and Back returns to `/authoring`; the job lives on the server, so refresh shows it. |
-| S19 | Leave the Pulse page while a job runs, return later, and let it finish. | Job status is retrieved; terminal report is visible without losing the author's place unnecessarily. | Partly resolved (#202); F-16 open | `tests/e2e/test_news_curation_status.py::test_status_recovers_from_temporary_failure_and_reloads_final_report` (added in #202) covers status retrieval after a transient failure and the terminal report. It does not cover the F-16 reload scroll, which remains open and is unchanged by this slice. |
+| S19 | Leave the Pulse page while a job runs, return later, and let it finish. | Job status is retrieved; terminal report is visible without losing the author's place unnecessarily. | Resolved (F-16) | `tests/e2e/test_news_curation_status.py::test_status_recovers_from_temporary_failure_and_renders_final_report_in_place` covers status retrieval after a transient failure, the in-place terminal refresh, and focus on the final report heading. |
 | S20 | On mobile, focus the practice textarea, request textarea, and guide editor fields with the keyboard open. | The field and submit action remain reachable; no horizontal overflow; viewport changes do not jump. | Resolved (#216) | Automated in `tests/e2e/test_ux_regression_hardening.py::test_mobile_practice_fields_reflect_without_sideways_scroll` at 390×844 and 360×800: `document.documentElement.scrollWidth` never exceeds `window.innerWidth` before and after filling the response, and the submit action is in the viewport and enabled. A virtual keyboard was not emulated; the 360×800 viewport stands in for it. |
 | S21 | Keyboard-only tour of the shared shell and each page's primary action. | Skip link, nav, cards, forms, details, filters, and actions are reachable with visible focus in a sensible order. | Resolved (#216) | Shell order is automated in `tests/e2e/test_browser_journey.py::test_keyboard_navigation_reaches_core_actions` (skip link → brand → Practice → Stories → Your practice → invitations → first Explore link). `tests/e2e/test_ux_regression_hardening.py::test_keyboard_operates_pulse_filters_and_composers` adds Enter on a composer summary (opens, textarea receives typed text) and Enter on a filter chip (navigates, one `aria-current`). Manually checked in Chromium at 1280×800: Tab reaches the candidate "Reject Candidate" summary, Enter opens the confirmation, and the next Tab stop is the danger button. No focus trap was found. |
 | S22 | Reduced motion and 200% zoom. | No motion beyond the reduced-motion rule; content reflows without horizontal page scroll; anchors/focus remain usable. | Resolved (#216) | Automated in `tests/e2e/test_ux_regression_hardening.py::test_reduced_motion_and_zoom_reflow`: with `reduced_motion="reduce"` the card transition and animation durations are `1e-05s` (default `0.18s`/`0s`); at 640×400 no horizontal overflow appears on the dashboard or practice page, and the response field can be scrolled to and focused. |

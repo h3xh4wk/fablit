@@ -429,10 +429,35 @@ def test_artifact_route_serves_private_bytes_from_storage(tmp_path: Path) -> Non
     assert review.status_code == 200
     # The review points at the artifact route rather than embedding the bytes.
     assert review_href + "/artifact" in review.text
+    # F-21: without a description, the alt text names the learner's file
+    # instead of repeating a generic phrase.
+    assert 'alt="Your sketch, my-sketch.png"' in review.text
     assert artifact.status_code == 200
     assert artifact.content == PNG_BYTES
     assert artifact.headers["content-type"] == "image/png"
     assert artifact.headers["cache-control"] == "private, no-store"
+
+
+def test_review_uses_the_learners_sketch_description_as_alt_text(
+    tmp_path: Path,
+) -> None:
+    """F-21: the learner's own description becomes the sketch image alt text."""
+    with _artifact_client(tmp_path) as client:
+        href = _reflection_activity_href(client)
+        client.post(
+            href + "/submit",
+            data={
+                "response": "I looked closely at my own work.",
+                "artifact_description": "A quick study of light and shadow.",
+            },
+            files={"artifact": ("my-sketch.png", PNG_BYTES, "image/png")},
+        )
+        client.post("/reflect", data={"content": "A reflection."})
+        review = client.get(_first_review_href(client))
+
+    assert review.status_code == 200
+    assert 'alt="A quick study of light and shadow."' in review.text
+    assert "Uploaded sketch for this practice." not in review.text
 
 
 def test_artifact_route_is_unlisted_without_an_attached_sketch() -> None:

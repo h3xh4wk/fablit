@@ -547,6 +547,7 @@ def make_artifact_ref() -> ArtifactRef:
         content_type="image/png",
         size_bytes=4,
         created_at=datetime.now(UTC),
+        alt_text="A quick study of light and shadow.",
     )
 
 
@@ -564,6 +565,7 @@ def test_artifact_reference_round_trips_without_bytes() -> None:
     assert "data" not in entity["artifact"]
     assert entity["artifact"]["artifact_id"] == str(ref.artifact_id)
     assert entity["artifact"]["filename"] == "my-sketch.png"
+    assert entity["artifact"]["alt_text"] == "A quick study of light and shadow."
 
     retrieved = repository.get_completion(LEARNER, completion_id)
     assert retrieved is not None

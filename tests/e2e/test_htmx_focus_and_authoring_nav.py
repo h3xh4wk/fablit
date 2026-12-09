@@ -190,6 +190,7 @@ def test_practice_feedback_focus_reveal_and_error_handling() -> None:
             page = browser.new_page(viewport={"width": 1280, "height": 480})
             _open_first_practice(page, base_url)
             activity_url = page.url
+            feedback_url = activity_url.rstrip("/") + "/feedback"
             page.locator("#response").scroll_into_view_if_needed()
             page.locator("#response").fill(
                 "The contrast between the figure and the negative space guides my eye."
@@ -201,10 +202,20 @@ def test_practice_feedback_focus_reveal_and_error_handling() -> None:
             )
             expect(feedback_heading).to_be_visible()
             expect(feedback_heading).to_be_focused()
-            assert page.url == activity_url
+            expect(page).to_have_url(feedback_url)
             # The reveal is re-asserted on the next frame after HTMX's own
             # boosted scroll, so wait for it instead of sampling one frame.
             _wait_until_heading_in_viewport(page, feedback_heading)
+
+            # F-05: the feedback state is the current history entry. A
+            # refresh keeps the feedback view, Back returns to the response
+            # form, and Forward returns to the feedback view.
+            page.reload()
+            expect(feedback_heading).to_be_visible()
+            page.go_back()
+            expect(page.locator("#response")).to_be_visible()
+            page.go_forward()
+            expect(feedback_heading).to_be_visible()
 
             # Validation errors stay in place, keep the response, and move
             # focus to the alert without returning to the top of the page.

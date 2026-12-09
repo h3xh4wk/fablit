@@ -75,6 +75,8 @@ class SketchbookArtifactView:
     content_type: str
     size_bytes: int
     image_url: str
+    #: The learner's description of the sketch, when one was provided.
+    alt_text: str = ""
 
 
 @dataclass(frozen=True)

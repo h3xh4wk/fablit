@@ -523,6 +523,7 @@ class DatastorePracticeHistoryRepository(PracticeHistoryRepository):
                 "content_type": artifact.content_type,
                 "size_bytes": artifact.size_bytes,
                 "created_at": artifact.created_at,
+                "alt_text": artifact.alt_text,
             }
         )
 
@@ -537,6 +538,7 @@ class DatastorePracticeHistoryRepository(PracticeHistoryRepository):
             content_type=data["content_type"],
             size_bytes=data["size_bytes"],
             created_at=data["created_at"],
+            alt_text=data.get("alt_text", ""),
         )
 
     @staticmethod

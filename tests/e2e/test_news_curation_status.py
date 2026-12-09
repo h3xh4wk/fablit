@@ -18,16 +18,13 @@ pytestmark = pytest.mark.skipif(
     reason="browser tests are opt-in (set RUN_BROWSER_TESTS=1)",
 )
 
-SCRIPT_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "app"
-    / "static"
-    / "js"
-    / "news-curation-status.js"
-)
+STATIC_ROOT = Path(__file__).resolve().parents[2] / "app" / "static"
+SCRIPT_PATH = STATIC_ROOT / "js" / "news-curation-status.js"
 
 
-def test_status_recovers_from_temporary_failure_and_reloads_final_report() -> None:
+def test_status_recovers_from_temporary_failure_and_renders_final_report_in_place() -> (
+    None
+):
     script = SCRIPT_PATH.read_text(encoding="utf-8")
     page_requests = 0
     status_requests = 0
@@ -40,12 +37,17 @@ def test_status_recovers_from_temporary_failure_and_reloads_final_report() -> No
         status = "succeeded" if terminal else "queued"
         label = "Completed" if terminal else "Queued"
         report = (
-            '<section id="curation-batch-report">Final report is available.</section>'
+            '<section id="curation-batch-report">'
+            '<h2 id="batch-heading" data-focus-target data-focus-scroll>'
+            "Final report is available.</h2></section>"
             if terminal
             else ""
         )
         return (
-            '<!doctype html><html lang="en"><body>'
+            '<!doctype html><html lang="en"><head>'
+            '<script src="/static/htmx.min.js"></script>'
+            '<script src="/static/js/htmx-focus.js"></script>'
+            "</head><body>"
             '<main id="main">'
             '<section id="curation-job-status"'
             ' data-job-id="job-1"'
@@ -145,6 +147,20 @@ def test_status_recovers_from_temporary_failure_and_reloads_final_report() -> No
         )
         page.route("https://fablit.test/authoring/pulse", handle_page)
         page.route("https://fablit.test/authoring/pulse/jobs/job-1", handle_status)
+        page.route(
+            "https://fablit.test/static/htmx.min.js",
+            lambda route: route.fulfill(
+                body=(STATIC_ROOT / "htmx.min.js").read_text(encoding="utf-8"),
+                content_type="application/javascript",
+            ),
+        )
+        page.route(
+            "https://fablit.test/static/js/htmx-focus.js",
+            lambda route: route.fulfill(
+                body=(STATIC_ROOT / "js" / "htmx-focus.js").read_text(encoding="utf-8"),
+                content_type="application/javascript",
+            ),
+        )
         try:
             page.goto("https://fablit.test/authoring/pulse")
 
@@ -154,10 +170,18 @@ def test_status_recovers_from_temporary_failure_and_reloads_final_report() -> No
             expect(page.locator("#curation-status-label")).to_have_text("Running")
             expect(page.locator("#curation-items-fetched")).to_have_text("3")
             expect(page.locator("#curation-items-published")).to_have_text("1")
+            # A marker set in the live page survives an in-place swap but not
+            # a full reload, which is the regression this guards (F-16).
+            page.evaluate("window.__curationInPlace = true")
             progress["allow_terminal"] = True
             expect(page.locator("#curation-batch-report")).to_contain_text(
                 "Final report is available."
             )
+            page.wait_for_function(
+                "document.activeElement && "
+                "document.activeElement.id === 'batch-heading'"
+            )
+            assert page.evaluate("window.__curationInPlace") is True
             assert page_requests == 2
             assert status_requests >= 3
         finally:

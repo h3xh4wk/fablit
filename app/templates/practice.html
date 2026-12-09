@@ -66,7 +66,13 @@
   <section class="practice__response" aria-labelledby="response-heading">
     <h2 class="practice__step" id="response-heading">Your response</h2>
     <div id="submission-area">
+      {% if feedback_view %}
+      {% with view=feedback_view %}
+      {% include "_feedback_partial.html" %}
+      {% endwith %}
+      {% else %}
       {% include "_practice_partial.html" %}
+      {% endif %}
     </div>
   </section>
 </article>

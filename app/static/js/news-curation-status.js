@@ -122,9 +122,22 @@
 
       if (job.is_terminal) {
         stopPolling();
-        // Render the persisted final report and enable a new run. A full page
-        // load also works when the panel was inserted by an HTMX swap.
-        window.location.reload();
+        // Render the persisted final report and enable a new run in place.
+        // A full reload would return the author to the top, away from the
+        // report. The swapped report heading opts into the shared focus and
+        // reveal policy, so the author lands on the result without a jump.
+        if (window.htmx && typeof window.htmx.ajax === "function") {
+          const refresh = window.htmx.ajax("GET", "/authoring/pulse", {
+            target: "#main",
+            swap: "outerHTML",
+            select: "#main"
+          });
+          if (refresh && typeof refresh.catch === "function") {
+            refresh.catch(() => window.location.reload());
+          }
+        } else {
+          window.location.reload();
+        }
         return;
       }
     } catch (_error) {
