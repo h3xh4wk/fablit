@@ -198,7 +198,10 @@
     bindField(form, field, key, id, "reflection");
   };
   const cleanupCompleted = async () => {
-    if (location.pathname !== "/feedback" && location.pathname !== "/complete") return;
+    const isFeedback =
+      location.pathname === "/feedback" ||
+      /^\/activities\/[^/]+\/feedback$/.test(location.pathname);
+    if (!isFeedback && location.pathname !== "/complete") return;
     const id = sessionGet("fablit_active_activity");
     if (id) await remove(keyFor(id));
   };

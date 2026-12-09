@@ -149,6 +149,68 @@ def test_htmx_success_swaps_to_feedback_in_place() -> None:
     assert 'id="submission-area"' not in response.text
 
 
+# --- SPEC-046 / F-05: feedback is addressable in the URL ----------------------
+
+
+def test_htmx_success_pushes_the_activity_feedback_url() -> None:
+    """The in-place feedback state becomes the current history entry."""
+    with TestClient(app) as client:
+        href = _first_activity_href(client)
+        response = client.post(
+            href + "/submit",
+            data={"response": "The contrast is striking."},
+            headers={"HX-Request": "true"},
+        )
+
+    assert response.status_code == 200
+    assert response.headers.get("HX-Push-Url") == href + "/feedback"
+
+
+def test_activity_feedback_url_renders_feedback_after_submission() -> None:
+    """Refreshing the pushed URL keeps the feedback view, not the form."""
+    with TestClient(app) as client:
+        href = _first_activity_href(client)
+        client.post(
+            href + "/submit",
+            data={"response": "The contrast is striking."},
+            headers={"HX-Request": "true"},
+        )
+        page = client.get(href + "/feedback")
+
+    assert page.status_code == 200
+    assert "Something you noticed" in page.text
+    assert "Your task" in page.text
+    assert 'id="submission-area"' in page.text
+    assert 'id="response"' not in page.text
+
+
+def test_activity_feedback_url_without_feedback_redirects_to_the_activity() -> None:
+    """A direct visit before submitting falls back to the response form."""
+    with TestClient(app) as client:
+        href = _first_activity_href(client)
+        response = client.get(href + "/feedback", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == href
+
+
+def test_activity_feedback_url_rejects_another_activitys_feedback() -> None:
+    """A pushed URL cannot expose feedback belonging to a different activity."""
+    with TestClient(app) as client:
+        dashboard = client.get("/")
+        hrefs = list(dict.fromkeys(_activity_hrefs(dashboard.text)))
+        first, second = hrefs[0], hrefs[1]
+        client.post(
+            first + "/submit",
+            data={"response": "The contrast is striking."},
+            headers={"HX-Request": "true"},
+        )
+        response = client.get(second + "/feedback", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == second
+
+
 # --- AC-017-05: Evaluation failure ---------------------------------------------
 
 

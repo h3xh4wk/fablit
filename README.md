@@ -42,6 +42,7 @@ The platform exposes:
 - `GET /activities/{activity_id}` — the practice activity page (echoes the captured intention, SPEC-026)
 - `GET /activities/{activity_id}/intention` and `POST …/intention` — the optional pre-practice intention prompt; skipping never blocks practice (SPEC-026)
 - `POST /activities/{activity_id}/submit` — submit a learner response
+- `GET /activities/{activity_id}/feedback` — the in-place feedback state at an addressable URL, so refresh and Back/Forward keep showing it (SPEC-046)
 - `GET /feedback` — learner feedback derived from the demo evaluation, with the structured optional reflection panel (SPEC-026)
 - `GET /reflect` and `POST /reflect` — the purposeful reflection prompt and submission; skipping is accepted gracefully and never blocks completion (SPEC-026)
 - `GET /complete` — the completion confirmation, with the activity's curated next-practice continuation when one is authored (SPEC-025)

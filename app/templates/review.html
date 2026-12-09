@@ -32,7 +32,7 @@
   <section class="review__section">
     <h2 class="practice__step">Your sketch</h2>
     <figure class="stimulus">
-      <img class="stimulus__image" src="{{ view.artifact.image_url }}" alt="Uploaded sketch for this practice.">
+      <img class="stimulus__image" src="{{ view.artifact.image_url }}" alt="{{ view.artifact.alt_text or ('Your sketch, ' ~ view.artifact.filename) }}">
       <figcaption class="stimulus__attribution">{{ view.artifact.filename }} ({{ view.artifact.size_bytes }} bytes)</figcaption>
     </figure>
   </section>

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Sketch review alt text can describe the image**: the optional sketch upload now offers a short description field, and the review image uses that description as its alt text. When no description is provided, the alt text names the learner's file instead of repeating "Uploaded sketch for this practice." This resolves F-21 in `docs/ux/UX-003-whole-app-ux-audit.md`.
+
+- **In-place practice feedback now has a URL and history entry**: a successful HTMX submission pushes `/activities/{id}/feedback`, and that URL renders the same feedback state when refreshed. Back returns to the response form and Forward returns to the feedback view, so the address bar no longer disagrees with what the learner sees. The pushed URL only serves feedback belonging to that activity, and the no-JavaScript path still redirects to the canonical `/feedback` page. This resolves F-05 in `docs/ux/UX-003-whole-app-ux-audit.md`.
+
 - **Pulse curation finishes in place instead of reloading the page**: when a curation job reaches a terminal state the authoring Pulse page now refreshes `#main` over HTMX and moves focus/reveal to the final report (or the job status when there is no report), so the author keeps their place and the result is not left below the fold. A full reload remains the fallback when HTMX is unavailable or the refresh fails. This resolves F-16 in `docs/ux/UX-003-whole-app-ux-audit.md`.
 
 - **Production deploy configuration and request correlation**: two production-only defects that never surfaced in tests.

@@ -1,7 +1,7 @@
 # UX-003 — Whole-App UX, UI, Navigation and Scroll Audit
 
 **Document ID:** UX-003
-**Status:** Audit complete — Slices 1–9 implemented; F-05 (in-place feedback URL/history) remains open
+**Status:** Audit complete — Slices 1–9 implemented; F-05 (in-place feedback URL/history) and F-21 (sketch alt text) resolved
 **Date:** 2026-11-04
 **Last verified:** 2026-12-08 (Chromium 156, Linux; 390×844, 768×1024, 1280×800)
 **Specification:** [SPEC-046 — Whole-App UX, UI, Navigation and Scroll Refinement](../../specifications/platform/SPEC-046-whole-app-ux-ui-navigation-scroll-refinement.md)
@@ -491,7 +491,9 @@ a field does not apply rather than omitted.
 ### 4.8 Feedback (full page and in-place partial) — `GET /feedback`
 
 - **Route / template:** `/feedback` → `feedback.html`; HTMX success renders
-  `_feedback_partial.html` into `#submission-area`.
+  `_feedback_partial.html` into `#submission-area` and pushes
+  `/activities/{id}/feedback`, which renders the same partial inside
+  `practice.html` on refresh or history navigation.
 - **User and primary intent:** Learner; read what was noticed, what to think about, and
   what to try next, then continue to reflection.
 - **Entry and exit paths:** Entry from the practice submit (in place) or `/feedback`
@@ -614,14 +616,16 @@ a field does not apply rather than omitted.
 - **Responsive:** Single reading column; stimulus and sketch images are fluid;
   navigation wraps; evidence blocks preserve whitespace and break long words.
 - **Accessibility:** Section h2s, breadcrumb link, meaningful image alt text for
-  stimulus; sketch alt is generic ("Uploaded sketch for this practice") and could be
-  improved. Export button is a real button.
+  stimulus; the sketch image uses the learner's optional description as its alt
+  text, falling back to the filename when no description was provided (F-21).
+  Export button is a real button.
 - **Scroll and focus:** Boosted navigation to top. Export is in-page. No local updates.
 - **Findings:** The review exit paths were re-examined for Slice 4 / #211: the page
   already offers a History breadcrumb and "Back to your practice", plus "Go to
   explore" and a local export. The evidence is readable in one column and the exits do
   not leave the learner stranded, so no additional exit path was added — a deliberate
-  decision rather than an omission. Optional sketch alt-text polish (F-21) remains.
+  decision rather than an omission. F-21 is resolved by the optional sketch
+  description and filename fallback.
 
 ### 4.13 Story response review — `GET /history/story-responses/{response_id}`
 
@@ -1001,7 +1005,7 @@ scroll/focus issues come before cosmetic polish.
 | F-02 | Guide preview renders "Return to the practice" for associated practices, but the return route 404s for an unpublished guide. *(Resolved in Slice 8 / #215 and Slice 6 / #213: unpublished previews offer the editor instead; the reader offers "Return to the practice" only when a published practice is in context, and a guide opened on its own offers a working exit.)* | Resolved (#215, #213) | P1 | `/authoring/guides/{id}/preview`, `/guides/{id}/return-to-practice` |
 | F-03 | Successful in-place practice feedback removes the focused submit button and does not move focus to the feedback heading/status. *(Resolved in Slice 2 / #202: the feedback heading is the `data-focus-target`, and the document fragment keeps it focusable.)* | Resolved (#202) | P1 | `/activities/{id}` + `/activities/{id}/submit` |
 | F-04 | Successful submission replaces the response form inside `#submission-area` with the feedback partial. Because this is a targeted, non-boosted HTMX request, the browser retains the existing scroll position, which may leave the beginning of the feedback outside the viewport. *(Resolved in Slice 2 / #202: the heading also opts into the reveal, so it is scrolled into view when it falls outside the viewport.)* | Resolved (#202) | P1 | `/activities/{id}/submit` |
-| F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. | UR | P2 | `/activities/{id}/submit` |
+| F-05 | The HTMX feedback state is not reflected in the URL/history; back/forward and refresh do not return to that feedback view. *(Resolved: a successful in-place submission pushes `/activities/{id}/feedback`; that URL renders the same feedback state on refresh, and Back/Forward return to the response form and feedback view respectively.)* | Resolved | P2 | `/activities/{id}/submit`, `/activities/{id}/feedback` |
 | F-06 | Pulse success redirects to `/pulse?saved=...#story-{id}`, but the response form is boosted and HTMX sets `show: top`; the saved story may not be brought into view. *(Resolved in Slice 5 / #212: the confirmation lives in the saved card and is the single focus/reveal target, applied after the boost scroll.)* | Resolved (#212) | P2 | `/pulse` |
 | F-07 | Pulse response validation/persistence errors re-render the whole feed and scroll to top; the reopened composer can be far from the learner's place in a long feed. *(Resolved in Slice 5 / #212: the error alert is the focus/reveal target inside the reopened composer on the same card, with the draft preserved.)* | Resolved (#212) | P2 | `/pulse` |
 | F-08 | Feedback Save/Skip row nests a `<form>` inside `<p class="form-actions">`, which is invalid HTML and may separate the Skip control from the action row. *(Resolved in Slice 2B / #203: the row is a `div` and the skip form is an inline form in the same action group.)* | Resolved (#203) | P2 | `feedback.html`, `_feedback_partial.html` |
@@ -1017,7 +1021,7 @@ scroll/focus issues come before cosmetic polish.
 | F-18 | Dashboard and mode-choice pages have no empty state if no activities are available (demo content normally prevents this). *(Resolved in Slice 3 / #210: both surfaces render the shared empty panel with an explicit next action, and the mobile card keeps its Explore link above the preview image. Verified in Chromium at 390×844 and 1280×800.)* | Resolved (#210) | P3 | `/`, `/practice` |
 | F-19 | History is a single undifferentiated list with no grouping or filters as it grows; review has only History/Explore exits. *(Resolved in Slice 4 / #211: completed practice is grouped by calendar month in server-rendered sections, the flat list is gone, and mobile rows stack their date instead of holding it on one line. Review exits were reviewed and judged sufficient.)* | Resolved (#211) | P3 | `/history` |
 | F-20 | Boosted page navigation and boosted error swaps remove the focused element and do not move focus to the new page's h1/main; keyboard and screen-reader users may lose their place. *(Resolved in Slice 1 / #197 via `app/static/js/htmx-focus.js` and `[data-focus-target]` markers.)* | Resolved (#197) | P1 | Shared shell, all pages |
-| F-21 | The review sketch image uses a generic alt text ("Uploaded sketch for this practice.") rather than describing the image. | OP | P3 | `/history/{completion_id}` |
+| F-21 | The review sketch image uses a generic alt text ("Uploaded sketch for this practice.") rather than describing the image. *(Resolved: the upload form accepts an optional sketch description used as the review alt text, with the filename as fallback.)* | Resolved | P3 | `/history/{completion_id}` |
 
 ### 5.1 What is intentionally not a finding
 
@@ -1086,13 +1090,14 @@ visible; back/forward behaviour is documented and tested.
   heading is revealed only when it falls outside the viewport, and unrelated or
   polling swaps still never steal focus. This is not a generic scroll-restoration
   script.
-- **History/URL decision:** the in-place feedback state deliberately keeps the
-  current `/activities/{id}` URL and adds no history entry. Representing feedback
-  in the URL would require the practice lifecycle to serve feedback state from
-  the activity URL; that lifecycle change is out of scope. Feedback remains
-  reachable at `/feedback`, Back/Forward keep native browser behaviour, and a
-  refresh deliberately reopens the activity. No `hx-push-url` or comparable
-  header is used.
+- **History/URL decision (F-05 resolved):** a successful in-place submission
+  returns `HX-Push-Url: /activities/{id}/feedback`, so the feedback state becomes
+  the current history entry. `GET /activities/{id}/feedback` renders the same
+  feedback partial inside the practice page when the current feedback belongs
+  to that activity; refresh keeps the feedback view, Back returns to the
+  response form, and Forward returns to the feedback view. The canonical full
+  page remains at `/feedback` for the no-JavaScript redirect. Feedback for a
+  different activity is never exposed through the pushed URL.
 
 **Implemented (#203):**
 - Feedback Save and Skip are siblings in a `<div class="form-actions">`; the Skip

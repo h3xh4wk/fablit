@@ -56,6 +56,7 @@ from .errors import (
     ActivityNotFoundError,
     CompletionNotFoundError,
     EvaluationFailedError,
+    FeedbackNotFoundError,
     InvalidPracticeResponseError,
     InvalidReflectionResponseError,
     SubmissionInProgressError,
@@ -630,6 +631,21 @@ class PracticeApplication:
         item = self._activity_for_feedback(feedback)
         return self._feedback_view(item, feedback)
 
+    def get_feedback_for_activity(self, activity_id: UUID) -> FeedbackView:
+        """Return current feedback only when it belongs to this activity.
+
+        SPEC-046 / F-05: the in-place feedback view is addressable at the
+        activity's own feedback URL, so a refresh or history navigation must
+        not show another activity's feedback. The current feedback is
+        resolved through the journey chain and rejected when it belongs to a
+        different activity.
+        """
+        feedback = self._store.current_feedback()
+        item = self._activity_for_feedback(feedback)
+        if item.activity.id != activity_id:
+            raise FeedbackNotFoundError("No feedback for this activity.")
+        return self._feedback_view(item, feedback)
+
     # UC-006 — Start Reflection
     def get_reflection(self) -> ReflectionView:
         """Return the purposeful reflection prompt with feedback context.
@@ -925,6 +941,7 @@ class PracticeApplication:
                 content_type=completion.artifact.content_type,
                 size_bytes=completion.artifact.size_bytes,
                 image_url=f"/history/{completion.completion_id}/artifact",
+                alt_text=completion.artifact.alt_text,
             )
 
         reflection_content = (

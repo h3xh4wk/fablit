@@ -778,6 +778,7 @@ def _practice_partial(
     *,
     error: str | None = None,
     submitted_response: str | None = None,
+    submitted_artifact_description: str | None = None,
 ) -> HTMLResponse:
     """Render just the submission area for HTMX partial swap (SPEC-017)."""
     html = templates.env.get_template("_practice_partial.html").render(
@@ -785,17 +786,25 @@ def _practice_partial(
         view=view,
         error=error,
         submitted_response=submitted_response,
+        submitted_artifact_description=submitted_artifact_description,
     )
     return HTMLResponse(content=html)
 
 
-def _feedback_partial(request: Request, practice: PracticeApplication) -> HTMLResponse:
+def _feedback_partial(
+    request: Request,
+    practice: PracticeApplication,
+    *,
+    push_url: str | None = None,
+) -> HTMLResponse:
     """Render the feedback content for HTMX partial swap (SPEC-017).
 
     The feedback view is obtained from the practice application and rendered
     from a partial template that contains no page chrome. SPEC-026: the
     partial carries the same structured reflection panel as the full page,
-    so the HTMX path matches the no-JS path.
+    so the HTMX path matches the no-JS path. SPEC-046 / F-05: a successful
+    in-place submission pushes ``push_url`` so refresh and history keep
+    showing the feedback state instead of the response form.
     """
     view = practice.get_feedback()
     html = templates.env.get_template("_feedback_partial.html").render(
@@ -805,7 +814,8 @@ def _feedback_partial(request: Request, practice: PracticeApplication) -> HTMLRe
         reflection_save_label=practice.reflection_save_label,
         reflection_skip_label=practice.reflection_skip_label,
     )
-    return HTMLResponse(content=html)
+    headers = {"HX-Push-Url": push_url} if push_url else None
+    return HTMLResponse(content=html, headers=headers)
 
 
 def _mode_id(value: str) -> PracticeMode:
@@ -820,6 +830,7 @@ async def _read_sketchbook_artifact(
     request: Request,
     activity_id: UUID,
     upload: UploadFile | None,
+    description: str = "",
 ) -> SketchbookArtifact | None:
     """Validate and store a private sketch image for the current reflection practice."""
     if upload is None or upload.filename is None or not upload.filename.strip():
@@ -835,6 +846,7 @@ async def _read_sketchbook_artifact(
         filename=upload.filename,
         content_type=upload.content_type,
         data=data,
+        alt_text=description,
     )
 
 
@@ -1241,12 +1253,46 @@ def create_app(config: AppConfig) -> FastAPI:
             _practice_page_context(request, activity, view),
         )
 
+    @app.get("/activities/{activity_id}/feedback", response_class=HTMLResponse)
+    async def practice_feedback_page(request: Request, activity_id: str) -> Response:
+        """Render the in-place feedback state at an addressable URL (F-05).
+
+        SPEC-046 / F-05: HTMX submissions replace the response form with
+        feedback without a navigation. Pushing this URL on success makes a
+        refresh and Back/Forward return to the feedback view instead of the
+        already-submitted form, while the canonical full feedback page stays
+        at ``/feedback`` for the no-JavaScript path.
+        """
+        practice = practice_for_request(request)
+        try:
+            activity = _activity_id(activity_id)
+            view = practice.start_practice(activity)
+            feedback = practice.get_feedback_for_activity(activity)
+        except ActivityNotFoundError:
+            return _error_response(request, "Activity not found.")
+        except FeedbackNotFoundError:
+            return RedirectResponse(f"/activities/{activity}", status_code=303)
+        return templates.TemplateResponse(
+            request,
+            "practice.html",
+            _practice_page_context(
+                request,
+                activity,
+                view,
+                feedback_view=feedback,
+                reflection_heading=practice.reflection_heading,
+                reflection_save_label=practice.reflection_save_label,
+                reflection_skip_label=practice.reflection_skip_label,
+            ),
+        )
+
     @app.post("/activities/{activity_id}/submit", response_class=HTMLResponse)
     async def submit_response(
         request: Request,
         activity_id: str,
         response: Annotated[str, Form()] = "",
         artifact: Annotated[UploadFile | None, File()] = None,
+        artifact_description: Annotated[str, Form()] = "",
     ) -> Response:
         """Accept a learner response and move to feedback (UC-003/004/005).
 
@@ -1266,6 +1312,7 @@ def create_app(config: AppConfig) -> FastAPI:
                 request,
                 activity,
                 artifact,
+                artifact_description,
             )
             practice.submit_response(activity, response, artifact=uploaded_artifact)
         except ValueError as exc:
@@ -1276,6 +1323,7 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 )
             return templates.TemplateResponse(
                 request,
@@ -1286,6 +1334,7 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 ),
             )
         except ActivityNotFoundError:
@@ -1298,6 +1347,7 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 )
             return templates.TemplateResponse(
                 request,
@@ -1308,6 +1358,7 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 ),
             )
         except SubmissionInProgressError as exc:
@@ -1318,6 +1369,7 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 )
             return templates.TemplateResponse(
                 request,
@@ -1328,6 +1380,7 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 ),
             )
         except EvaluationFailedError as exc:
@@ -1338,6 +1391,7 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 )
             return templates.TemplateResponse(
                 request,
@@ -1348,10 +1402,15 @@ def create_app(config: AppConfig) -> FastAPI:
                     view,
                     error=str(exc),
                     submitted_response=response,
+                    submitted_artifact_description=artifact_description,
                 ),
             )
         if is_htmx:
-            return _feedback_partial(request, practice)
+            return _feedback_partial(
+                request,
+                practice,
+                push_url=f"/activities/{activity}/feedback",
+            )
         return RedirectResponse("/feedback", status_code=303)
 
     @app.get("/feedback", response_class=HTMLResponse)

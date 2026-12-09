@@ -12,6 +12,9 @@
     <label class="form-label" for="artifact">🖼️ Add your sketch (optional)</label>
     <p class="form-hint">PNG, JPG, or WebP, up to 5MB.</p>
     <input id="artifact" name="artifact" type="file" accept="image/png,image/jpeg,image/webp">
+    <label class="form-label" for="artifact-description">Describe your sketch (optional)</label>
+    <p class="form-hint" id="artifact-description-hint">A short description helps you revisit it without seeing the image.</p>
+    <input id="artifact-description" name="artifact_description" class="form-control" type="text" maxlength="280" aria-describedby="artifact-description-hint" value="{{ submitted_artifact_description or '' }}">
   </div>
   {% endif %}
   <p class="form-actions">
