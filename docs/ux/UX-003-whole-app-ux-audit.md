@@ -1,11 +1,12 @@
 # UX-003 — Whole-App UX, UI, Navigation and Scroll Audit
 
 **Document ID:** UX-003
-**Status:** Audit complete — Slices 1–9 implemented; F-05 (in-place feedback URL/history) and F-21 (sketch alt text) resolved
+**Status:** Audit and implementation complete — Slices 1–9 implemented; all 21 findings in §5 are resolved. S3 and S4 remain explicitly unverified scenarios in §8.2.
 **Date:** 2026-11-04
 **Last verified:** 2026-12-08 (Chromium 156, Linux; 390×844, 768×1024, 1280×800)
 **Specification:** [SPEC-046 — Whole-App UX, UI, Navigation and Scroll Refinement](../../specifications/platform/SPEC-046-whole-app-ux-ui-navigation-scroll-refinement.md)
-**Tracking issue:** [#195 — SPEC-046 Phase 1: Audit and document the whole-app UX](https://github.com/h3xh4wk/fablit/issues/195)
+**Implementation tracking:** [#194 — SPEC-046: Whole-App UX, UI, Navigation and Scroll Refinement](https://github.com/h3xh4wk/fablit/issues/194) (closed)
+**Phase 1 audit issue:** [#195 — SPEC-046 Phase 1: Audit and document the whole-app UX](https://github.com/h3xh4wk/fablit/issues/195) (closed)
 **Audited tree:** `fix/issue-195` at `8021f26` (`docs: add SPEC-046 whole-app UX and UI refinement`), current default-branch tip at audit time; verification re-run on `main` at `fe8af75`
 **Related documents:** [UX-001 — Fablit Learner Experience Direction](../UX-001-fablit-experience.md), [UX-002 — Visual Language & Interaction Guidelines](UX-002-fablit-visual-language-and-interaction-guildelines.md), [Architecture Blueprint](../architecture/architecture_blueprint.md)
 
@@ -266,9 +267,10 @@ Reading the vendored library establishes the following source-level baseline:
   details, generated content, brief, revision history, and optional authoring fields.
   Native keyboard and screen-reader behaviour is preserved. Focus styles on summary
   elements are provided.
-- **Notices:** `.validation-panel` variants (`error`, `caution`, `ok`) with `role`
-  values chosen per surface. Not all panels that appear after an action have a live
-  role (F-17).
+- **Notices:** `.validation-panel` variants (`error`, `caution`, `ok`) use
+  `role` values according to their purpose. The AI brief draft assumptions/warnings
+  and draft outcome expose status semantics and a focus target (F-17 resolved in
+  Slice 1 / #197).
 - **Image selection:** image candidates are a grid of cards with preview, attribution,
   alt text input, optional caption, replace selector, and a submit button. Missing
   creator/source is called out as unpublishable. Removed/selected images remain in the
@@ -284,8 +286,10 @@ Reading the vendored library establishes the following source-level baseline:
   headings/labels include emoji directly (semantic text is still present).
 - Touch targets: buttons and inputs are comfortably padded; card action links and
   inline "Source" links are text-sized and may be small on touch (optional polish).
-- No horizontal-scroll suppression beyond the card and story-grid rules; mobile
-  reflow has not been measured in a browser.
+- Mobile reflow was measured in Slice 9 / #216 at 390×844 and 360×800, with a
+  200%-zoom approximation at 640×400; the scenario register records the checks in
+  §8.2. The audit did not launch assistive technology, so semantic/role checks should
+  not be described as a screen-reader smoke test.
 
 ---
 
@@ -447,8 +451,9 @@ a field does not apply rather than omitted.
 - **Scroll and focus:** Plain form submission (boosted) → workspace at top. No focus
   move into the practice workspace. If a draft recovery banner appears on the practice
   page it is a `role="status"` region.
-- **Findings:** No unique finding. The optionality is clear, but F-09 shows that the
-  reflection step does not mirror this explicit skip pattern.
+- **Findings:** No unique finding. The optionality is clear; the reflection step was
+  subsequently brought into line with this explicit skip pattern (F-09 resolved in
+  Slice 2B / #203).
 
 ### 4.7 Practice workspace — `GET /activities/{activity_id}` and `POST .../submit`
 
@@ -476,17 +481,18 @@ a field does not apply rather than omitted.
   action row wraps. The guide links wrap.
 - **Accessibility:** Labelled response textarea with hint and placeholder; required
   response; error `role="alert"`; loading status live region; stimulus alt text and
-  source link; task detail is an h3; guide section has its own h2. Focus management
-  after the in-place success swap is the main gap (F-03).
-- **Scroll and focus:** Before submit, the form is a normal part of the page. The
-  submit form has an explicit `hx-post` and target, so HTMX does **not** treat it as a
-  boosted page request: it is expected to swap `#submission-area` and leave the URL
-  and scroll position alone. On success, the form (and the focused button) is removed;
-  no handler moves focus to the feedback region. On error, the error is rendered above
-  the form but focus would stay on the replaced/removed area unless the browser
-  intervenes.
-- **Findings:** F-03 (focus/announcement after swap), F-04 (feedback may appear below
-  the viewport), F-05 (URL/history does not reflect the in-place feedback state).
+  source link; task detail is an h3; guide section has its own h2. On successful
+  submission, the feedback heading is the explicit focus target and opts into reveal
+  when it falls outside the viewport (F-03/F-04 resolved in #202). Validation and
+  evaluation errors similarly focus the alert while preserving the response.
+- **Scroll and focus:** The explicit `hx-post` swaps `#submission-area` in place and
+  preserves the existing scroll position. On success, the feedback heading receives
+  focus and is revealed only when needed. The response URL is updated to
+  `/activities/{id}/feedback`; that URL renders the same feedback state on refresh,
+  and Back/Forward return between the response form and feedback view (F-05 resolved
+  in Slice 2 / #202).
+- **Findings:** F-03, F-04, and F-05 resolved in Slice 2 / #202. The response and
+  feedback copy remain aligned with UX-001.
 
 ### 4.8 Feedback (full page and in-place partial) — `GET /feedback`
 
@@ -509,16 +515,16 @@ a field does not apply rather than omitted.
   Persistence errors occur on the reflection POST, not here.
 - **Responsive:** Single reading column; feedback lists stack; action row wraps.
 - **Accessibility:** Section headings, list semantics, labelled action links/buttons.
-  Save and Skip use valid sibling markup (F-08 resolved in #203). The h2
-  `id="reflect-heading"` is used for the section, but after an in-place swap there is
-  no focus/live announcement.
+  Save and Skip use valid sibling markup (F-08 resolved in #203). On the in-place
+  path, the feedback heading carries the focus and reveal markers introduced in #202,
+  so the new feedback state is announced to keyboard users.
 - **Scroll and focus:** On the full page, boosted navigation starts at top. On the
-  in-place HTMX path, the feedback is expected to replace the response form at the
-  bottom of the practice page without changing URL or scroll; the user may need to
-  scroll to see the start of the feedback, and keyboard focus is expected to be lost
-  (F-03/F-04).
-- **Findings:** F-03, F-04, F-05, F-08. The feedback copy and hierarchy are otherwise
-  aligned with UX-001.
+  in-place HTMX path, the feedback replaces the response form; the heading receives
+  focus and is revealed only when outside the viewport. The pushed feedback URL
+  renders the same state on refresh, while Back/Forward move between the response
+  form and feedback view (F-03/F-04/F-05 resolved in #202).
+- **Findings:** F-03, F-04, F-05, and F-08 are resolved (#202, #203). The feedback
+  copy and hierarchy remain aligned with UX-001.
 
 ### 4.9 Reflection — `GET` and `POST /reflect`
 
@@ -540,11 +546,11 @@ a field does not apply rather than omitted.
   error before the form. The textarea is not `required`, and Skip is an explicit
   button, so browser validation cannot block the intended skip (F-09 resolved in
   #203).
-- **Scroll and focus:** Boosted POST swaps the page. Errors render above the form and
-  the page starts at top; content is preserved but focus is not moved to the error or
-  textarea. Success redirects to `/complete` at top.
-- **Findings:** F-09 (missing explicit skip / contradictory optionality), F-20 (focus
-  after boosted error).
+- **Scroll and focus:** Boosted POST swaps the page. On an error response, the shared
+  post-swap focus policy moves focus to the named error target while preserving the
+  submitted content; success redirects to `/complete` at top (F-20 resolved in
+  Slice 1 / #197).
+- **Findings:** F-09 resolved in Slice 2B / #203; F-20 resolved in Slice 1 / #197.
 
 ### 4.10 Completion — `GET /complete`
 
@@ -784,23 +790,21 @@ a field does not apply rather than omitted.
 - **Accessibility:** Fieldsets/legends for brief steps; required labels include a
   visible "Required" marker; hints are linked with `aria-describedby` for some fields;
   per-field draft buttons are inside the field; filter chips use `aria-current`.
-  The draft result has no live announcement (F-17). The AI-assist buttons rely on
-  their visible labels and a text progress state.
+  Draft assumptions/warnings and the draft outcome expose `role="status"`; the
+  outcome is also a focus target under the shared policy (F-17 resolved in #197).
+  The AI-assist buttons rely on their visible labels and a text progress state.
 - **Scroll and focus:** Page navigation is boosted → top. Brief draft and Pulse curate
   use explicit `hx-post` with `hx-target="#main" hx-select="#main"
-  hx-swap="outerHTML"`, so they replace the main content without a full reload and
-  without automatic top-scroll; the focused button is removed. Generate (no explicit
-  `hx-post`) is boosted → success navigates to the candidate page at top, and errors
-  swap the page at top. Queue filter links are boosted → top. The brief form now
-  carries the active queue stage as a hidden `stage` field, so a draft or generation
-  failure re-renders the filter the author was working in and the rendered filter
-  matches the queue shown (F-10, #214). The Pulse curate form keeps its inline `#main`
-  swap but pushes `/authoring/pulse`, so the address bar matches the rendered Pulse
-  page and Back/refresh are coherent (F-11, #214).
-- **Findings:** F-10 (queue stage not preserved across draft/generate errors) — resolved
-  in #214; F-11 (Pulse curation target/URL mismatch) — resolved in #214; F-12
-  (authoring nav current state); F-17 (draft result announcement); F-20 (focus after
-  `#main` replacement).
+  hx-swap="outerHTML"`, replacing the main content without a full reload. The shared
+  focus policy moves focus to the named outcome/status target without forcing a scroll
+  reset. Generate (no explicit `hx-post`) is boosted → success navigates to the
+  candidate page at top, and errors swap the page at top. Queue filter links are
+  boosted → top. The brief form carries the active queue stage as a hidden `stage`
+  field, so draft/generation failures preserve the filter (F-10, #214). The Pulse
+  curate form pushes `/authoring/pulse`, so the address bar matches the rendered
+  Pulse page and Back/refresh are coherent (F-11, #214).
+- **Findings:** F-10 and F-11 resolved in #214; F-12 resolved in #197; F-17 resolved
+  in #197; F-20 resolved in #197.
 
 ### 4.18 Candidate detail — `GET /authoring/candidates/{id}` and candidate actions
 
@@ -877,9 +881,11 @@ a field does not apply rather than omitted.
   is no report), revealing it only when it is outside the viewport (F-16 resolved).
   A full reload remains the fallback when HTMX is unavailable or the refresh fails.
   From the workspace, the curation form uses `hx-target="#main" hx-select="#main"
-  hx-swap="outerHTML"` but the returned document is the Pulse page, so the URL is
-  expected to remain `/authoring` while the content becomes the Pulse page (F-11).
-- **Findings:** F-11, F-12, F-16 (resolved), F-20.
+  hx-swap="outerHTML"` and pushes `/authoring/pulse`; the URL therefore matches the
+  Pulse page rendered in the main region, and Back/refresh remain coherent (F-11
+  resolved in #214).
+- **Findings:** F-11 resolved in #214; F-12 resolved in #197; F-16 resolved; F-20
+  resolved in #197.
 
 ### 4.20 Learning Guides list — `GET /authoring/guides`
 
@@ -917,12 +923,15 @@ a field does not apply rather than omitted.
 - **Actions:** Primary — "Publish guide" (from the publication section). Secondary —
   save details, save section, add section, move up/down, remove section, search
   images, use image, save image details, remove image, preview, archive. Destructive/
-  irreversible — remove section, remove image, archive; no confirmation (F-14).
+  irreversible — remove section, remove image, archive; each now requires explicit
+  confirmation in a native disclosure with a distinct danger action (F-14 resolved
+  in #215).
 - **Content hierarchy:** Authoring nav, guide nav (back to list, preview), title/status/
-  version, error/outcome panels, validation errors/warnings, guide details and practice
-  associations, sections in an ordered list (index/stage, heading, body, stage, layout,
-  questions, examples, reflection prompt, save, reorder/remove, images, search),
-  add-section form, publication actions.
+  version, compact outline with section jump links and summaries, error/outcome panels,
+  validation errors/warnings, guide details and practice associations, sections in an
+  ordered list (index/stage, heading, body, stage, layout, questions, examples,
+  reflection prompt, save, reorder/remove, images, search), add-section form,
+  publication actions.
 - **States:** Draft/published/archived status; validation errors/warnings; save success
   messages; image search error/candidates/no-candidates; missing attribution blocks
   publication; publish failure 422; store failure 503; no loading state for most
@@ -931,17 +940,18 @@ a field does not apply rather than omitted.
   rows wrap; long textareas and lists stack.
 - **Accessibility:** Fieldsets/legends for image/practice groups; labelled fields;
   status/validation panels use alert/status roles where provided; move up/down buttons
-  are text, not icons. The page is long and has no outline or local section navigation;
-  repeated "Save section" buttons are visually identical, so the current section relies
-  on the surrounding card.
-- **Scroll and focus:** All saves, moves, removes, image add/update/remove, publish,
-  and archive are plain full-page POSTs. No scroll restoration applies (the script only
-  matches candidate URLs), so each action is expected to reload the editor at the top
-  despite the author working far down the page (F-01). Image search is the exception: it targets
-  the section's candidate container, so the page should not jump and the search button
-  remains. Publish validation errors render at the top, away from the publication
-  section.
-- **Findings:** F-01, F-02 (preview path), F-12, F-14, F-15, F-20.
+  are text, not icons. The compact outline provides local navigation to section
+  headings, and per-section summaries help identify the relevant editor area.
+- **Scroll and focus:** The page-scoped `authoring-scroll.js` policy records the editor
+  scroll position and restores it after saves, reorder, remove, image changes, publish,
+  and archive. Server-named `data-editor-focus` targets move focus to the affected
+  section or publication heading and reveal it only when outside the viewport. The
+  editor URL remains canonical after saves. Image search swaps only the section's
+  candidate container and does not move the page. Publication errors render beside
+  the publication controls. These behaviours were implemented in Slice 8 / #215 and
+  verified as recorded in §8.2.
+- **Findings:** F-01, F-02, F-12, F-14, F-15, and F-20 are resolved (#213–#215,
+  #197).
 
 ### 4.22 Guide preview — `GET /authoring/guides/{id}/preview`
 
@@ -950,22 +960,24 @@ a field does not apply rather than omitted.
 - **User and primary intent:** Internal author; see the learner presentation before
   publishing.
 - **Entry and exit paths:** Entry from the editor. Exit to the editor via "Back to the
-  guide editor" (subnav and footer), or to a practice via "Return to the practice"
-  when the guide has associations.
-- **Actions:** Primary — back to editor. Secondary — return to an associated practice,
-  read sections via TOC. Destructive — none.
+  guide editor" (subnav and footer). A published guide preview may also offer a valid
+  return to an associated practice; an unpublished draft preview does not offer that
+  route.
+- **Actions:** Primary — back to editor. Secondary — return to an associated practice
+  when published and in context, read sections via TOC. Destructive — none.
 - **Content hierarchy:** Preview banner ("Draft preview..."), guide header, TOC,
   sections, footer back-to-editor.
 - **States:** Preview banner is always shown; draft guides are explicitly not
-  published; no validation/loading state. The return-to-practice link is rendered for
-  any associated practice, even for a draft.
+  published; no validation/loading state. Draft previews return to the editor and do
+  not render the practice-return route; published previews may offer the valid
+  associated-practice return.
 - **Responsive:** Same as the learner guide reader, in authoring context.
 - **Accessibility:** Preview banner uses `role="status"`; the guide itself keeps learner
   semantics. Two "Back to the guide editor" links are harmless but redundant.
-- **Scroll and focus:** Boosted navigation to top; TOC anchors are native. The
-  return-to-practice link points at `/guides/{id}/return-to-practice`, which rejects
-  unpublished guides with 404 (F-02).
-- **Findings:** F-02.
+- **Scroll and focus:** Boosted navigation to top; TOC anchors are native. Draft
+  previews keep a working "Back to the guide editor" path and do not expose the
+  unpublished return route that previously produced a 404 (F-02 resolved in #213/#215).
+- **Findings:** F-02 resolved in #213/#215.
 
 ### 4.23 Error pages — learner, authoring, and authentication
 
@@ -984,12 +996,14 @@ a field does not apply rather than omitted.
   leaving stale content.
 - **Responsive:** Single column; same shell.
 - **Accessibility:** One h1, one clear action, no stack traces; message and description
-  are programmatic text (not automatically live-announced).
-- **Scroll and focus:** Boosted errors are expected to swap the body and start at top;
-  there is no focus move to the h1/error. A learner hitting an authoring route gets the
-  login page instead of a learner error.
-- **Findings:** F-20 (focus after error swap). Messages are honest and free of internal
-  detail.
+  are programmatic text. Error headings carry `data-focus-target`, allowing the shared
+  focus policy to move keyboard focus to the new error page after a boosted swap.
+- **Scroll and focus:** Boosted errors swap the body and start at top; the shared
+  `htmx-focus.js` policy focuses the named error heading (or the next safe fallback)
+  after the swap, including authoring errors. A learner hitting an authoring route gets
+  the login page instead of a learner error.
+- **Findings:** F-20 resolved in Slice 1 / #197. Messages are honest and free of
+  internal detail.
 
 ---
 
@@ -1037,22 +1051,23 @@ scroll/focus issues come before cosmetic polish.
 
 ---
 
-## 6. Shared-pattern decisions recommended by this audit
+## 6. Shared-pattern decisions and implementation outcomes
 
-These answer the open decisions in SPEC-046 §14. They are recommendations for
-follow-up issues, not changes made here.
+These record the decisions made from the audit and carried through implementation
+Slices 1–9. The page-specific evidence and resulting behaviour are described above
+and in §7–§8; this is no longer an open decision list.
 
 | Decision | Recommendation | Evidence |
 | --- | --- | --- |
 | Local section navigation vs progressive disclosure | **Both, by page purpose.** Guide editor: add a compact section outline and jump links; keep sections as cards rather than splitting into sub-pages yet. Candidate page: keep existing `<details>` but preserve open state across saves. Workspace brief: keep the current three-step fieldsets and optional disclosure. | F-01, F-13, F-15 |
 | Segmented controls vs chips vs native controls | Keep **native selects** for the practice request (area, challenge, response form). Keep **link chips** for filters, but add an explicit selected-state pattern and preserve `aria-current`. Do not introduce custom segmented controls until a browser audit shows the native controls are the problem. | §3.5, §4.4, §4.14 |
 | Whether an authoring workflow should be split into sub-pages | Not yet. First fix context preservation (scroll/focus/open state) and add local navigation. Splitting the guide editor is a larger decision that should follow evidence from the targeted fixes. | F-01, F-15 |
-| Whether to add a shared scroll-restoration script | **No generic script.** Define a small shared HTMX focus/announcement policy, extend the existing candidate scroll pattern only where a full-page editor cannot be converted to a targeted swap, and cover each behaviour with tests. | F-03, F-05, F-20, `authoring-scroll.js` |
+| Whether to add a shared scroll-restoration script | **No generic script.** A shared HTMX focus/announcement policy handles swaps; explicit page-scoped scroll restoration is used for candidate and guide editing workflows where full-page form submissions remain appropriate. | F-01, F-03, F-05, F-20, `authoring-scroll.js`, `htmx-focus.js` |
 | Shared foundation vs page-specific | Shared: focus/status after swaps, current-nav state, destructive-action treatment, error focus, empty states. Page-specific: practice feedback handoff, Pulse anchor/return, guide editor outline, history grouping. | §5 |
 
 ---
 
-## 7. Proposed implementation breakdown (mapped to SPEC-046)
+## 7. Implementation breakdown and delivery record (mapped to SPEC-046)
 
 Each slice should be a separate reviewable issue/PR with template tests and, where
 practical, Playwright coverage.
@@ -1247,8 +1262,9 @@ context or URL.
 - Reject and withdraw now require a second, explicit step: the quiet secondary action
   is a native `<details>` summary, and the confirming control is a danger button, which
   works without JavaScript (F-14).
-- F-17 (draft result announcement) remains open: the draft outcome still renders in a
-  `role="status"` panel that is created after the swap.
+- F-17 (draft result announcement) was resolved by the shared foundation in Slice 1 /
+  #197: the draft outcome is a `role="status"` region and a named focus target after
+  the swap. Slice 7 introduced no remaining F-17 work.
 
 ### Slice 8 — Learning Guide authoring (Implemented in #215)
 
@@ -1310,7 +1326,7 @@ alone; each fix has either an automated regression test or a recorded manual che
 
 ---
 
-## 8. Browser verification plan
+## 8. Browser verification record
 
 **Status:** performed. The register below was re-run in Chromium 156 on Linux at
 390×844, 768×1024, and 1280×800, on `main` at `fe8af75`; rows that a slice resolved now
@@ -1402,10 +1418,11 @@ No route, template, stylesheet, script, test, or runtime behaviour was changed.
 
 ---
 
-## 10. Follow-up issue seeds
+## 10. Original follow-up issue seeds (completed)
 
-The following titles are ready to become GitHub issues after review. Each should
-reference this document and the relevant SPEC-046 section.
+These were proposed as issue seeds when the audit was first written. The subsequent
+implementation slices and their tracking issues addressed this work; this list is
+retained as historical traceability, not as an open backlog.
 
 1. **Define the shared post-swap focus and status policy**
 2. **Keep practice feedback visible and keyboard-accessible after submission**
@@ -1418,8 +1435,9 @@ reference this document and the relevant SPEC-046 section.
 9. **Honour the saved-story anchor on the Pulse**
 10. **Add browser regression coverage for navigation, history, focus, and local authoring actions**
 
-Each seed should be scoped independently; do not combine domain/persistence changes
-with these presentation fixes.
+The work was delivered in reviewable slices: #197, #202, #203, and #210–#216.
+The findings register (§5) and implementation record (§7) are the current status
+sources.
 
 ---
 
