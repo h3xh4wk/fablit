@@ -86,7 +86,7 @@
            data-job-id="{{ job.job_id }}"
            data-job-status="{{ job.status }}"
            data-job-terminal="{{ 'true' if job.is_terminal else 'false' }}">
-    <h2 id="job-heading" class="subheading authoring-section__heading">Curation job</h2>
+    <h2 id="job-heading" class="subheading authoring-section__heading"{% if job.is_terminal and not batch %} data-focus-target data-focus-scroll{% endif %}>Curation job</h2>
     <div class="authoring-outcome" role="status" aria-live="polite" aria-atomic="true">
       <p><strong id="curation-status-label">{{ job.status_label }}</strong> — <span id="curation-status-message">{{ job.message }}</span></p>
       <p class="form-hint">
@@ -117,7 +117,7 @@
 
   {% if batch %}
   <section id="curation-batch-report" class="authoring-section" aria-labelledby="batch-heading">
-    <h2 id="batch-heading" class="subheading authoring-section__heading">Latest curation report</h2>
+    <h2 id="batch-heading" class="subheading authoring-section__heading" data-focus-target data-focus-scroll>Latest curation report</h2>
     <div class="authoring-outcome" role="status">
       <p>{{ batch.summary_line }}</p>
       <p class="form-hint">
