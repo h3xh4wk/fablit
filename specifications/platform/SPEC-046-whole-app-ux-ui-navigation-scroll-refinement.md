@@ -1,10 +1,11 @@
 # SPEC-046: Whole-App UX, UI, Navigation and Scroll Refinement
 
-**Status:** Proposed
+**Status:** Completed — implementation Slices 1–9 delivered; tracking issue [#194](https://github.com/h3xh4wk/fablit/issues/194) closed
 **Owner:** Fablit product
 **Related architecture:** ARCH-001, SEC-001
 **Related specifications:** SPEC-041, SPEC-042, SPEC-043, SPEC-044, SPEC-045
-**Tracking issue:** #195
+**Implementation tracking issue:** [#194 — SPEC-046: Whole-App UX, UI, Navigation and Scroll Refinement](https://github.com/h3xh4wk/fablit/issues/194)
+**Phase 1 audit issue:** [#195 — SPEC-046 Phase 1: Audit and document the whole-app UX](https://github.com/h3xh4wk/fablit/issues/195)
 **Phase 1 audit:** [UX-003 — Whole-App UX, UI, Navigation and Scroll Audit](../../docs/ux/UX-003-whole-app-ux-audit.md)
 
 ## 1. Overview and goal
@@ -236,18 +237,18 @@ The audit may reorder slices based on severity and shared dependencies. Fixes th
 
 ## 12. Acceptance criteria
 
-- [ ] A discoverable, maintained page-by-page UX inventory covers all current learner and authoring routes and meaningful states.
-- [ ] Each page entry documents purpose, user intent, actions, hierarchy, responsive/accessibility concerns, and expected scroll behaviour.
-- [ ] The audit labels findings as reproduced defects, observed usability concerns, unverified source-level risks, or optional polish.
-- [ ] Shared controls and interaction patterns are more consistent without replacing Fablit's existing editorial visual identity.
-- [ ] Learner journeys make the next action clear and preserve learner input through validation and navigation.
-- [ ] Authoring workflows are easier to scan and local actions preserve the author's working context.
-- [ ] Scroll policy is explicit and implemented consistently for navigation, local updates, validation, anchors, and browser history.
-- [ ] Reproduced scroll/focus issues have regression coverage or documented manual verification.
-- [ ] Responsive layouts work at representative mobile, tablet, and desktop widths without unintended horizontal overflow.
-- [ ] Keyboard navigation, focus indicators, labels, contrast, touch targets, and reduced-motion behaviour are checked.
-- [ ] No business rules, privacy boundaries, anonymous identity behaviour, or persistence contracts are changed unintentionally.
-- [ ] Implementation is delivered in reviewable slices with tests and updated documentation.
+- [x] A discoverable, maintained page-by-page UX inventory covers all current learner and authoring routes and meaningful states.
+- [x] Each page entry documents purpose, user intent, actions, hierarchy, responsive/accessibility concerns, and expected scroll behaviour.
+- [x] The audit labels findings as reproduced defects, observed usability concerns, unverified source-level risks, or optional polish.
+- [x] Shared controls and interaction patterns are more consistent without replacing Fablit's existing editorial visual identity.
+- [x] Learner journeys make the next action clear and preserve learner input through validation and navigation.
+- [x] Authoring workflows are easier to scan and local actions preserve the author's working context.
+- [x] Scroll policy is explicit and implemented consistently for navigation, local updates, validation, anchors, and browser history.
+- [x] Reproduced scroll/focus issues have regression coverage or documented manual verification.
+- [x] Responsive layouts work at representative mobile, tablet, and desktop widths without unintended horizontal overflow.
+- [x] Keyboard navigation, focus indicators, labels, contrast, touch targets, and reduced-motion behaviour are checked.
+- [x] No business rules, privacy boundaries, anonymous identity behaviour, or persistence contracts are changed unintentionally.
+- [x] Implementation is delivered in reviewable slices with tests and updated documentation.
 
 ## 13. Out of scope
 
@@ -258,13 +259,14 @@ The audit may reorder slices based on severity and shared dependencies. Fixes th
 - Adding analytics or tracking beyond existing approved mechanisms.
 - Fixing unrelated backend defects unless they directly prevent the documented UX requirement; such work should be tracked separately.
 
-## 14. Open decisions
+## 14. Decisions recorded by the audit and implementation
 
-The audit should make evidence-based recommendations on:
-- Which pages benefit from local section navigation versus progressive disclosure.
-- Which controls should become segmented controls, chips, or selectable cards, and where native controls remain preferable.
-- Whether any authoring workflow should be split into focused sub-pages.
-- Which scroll defects are caused by HTMX swap strategy, browser history handling, custom scripts, or individual page structure.
-- Which improvements should be shared foundation work versus page-specific refinements.
+The initial open questions were resolved through the UX-003 audit and implementation slices:
 
-These decisions should be recorded in the page inventory and implementation plan before broad changes are made.
+- **Local navigation vs progressive disclosure:** use a compact outline and section jump links in the Learning Guide editor; retain native disclosures for optional/advanced content and candidate workflow details.
+- **Controls:** retain native selects for practice-request choices and link-based filter chips with explicit `aria-current`; do not introduce custom segmented controls without evidence that native controls are insufficient.
+- **Authoring page structure:** keep the guide editor as one page for now, adding an outline and summaries rather than splitting it into sub-pages.
+- **Scroll and focus:** use a shared HTMX focus/status policy; avoid a generic scroll-restoration script. Keep explicit, page-scoped scroll restoration for candidate and guide editing workflows.
+- **Shared vs page-specific work:** shared navigation state, focus/status handling, and error focus are implemented centrally; practice feedback, Pulse response continuity, guide reading, and guide-editor context use targeted page-specific behaviour.
+
+See [UX-003 §6](../../docs/ux/UX-003-whole-app-ux-audit.md#6-shared-pattern-decisions-recommended-by-this-audit), §7, and §8 for the rationale and verification record.
