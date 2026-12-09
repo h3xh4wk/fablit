@@ -447,10 +447,28 @@ class PracticeApplication:
 
     # UC-001 — Get Practice Dashboard
     def get_dashboard(self) -> PracticeDashboardView:
-        """Return the available practice activities for the dashboard."""
+        """Return the available practice activities for the dashboard.
+
+        SPEC-035: explicitly published (authored) practices are surfaced
+        ahead of the seeded curated library so a learner sees newly authored
+        content first; within each group the existing deterministic
+        catalogue order (by position) is preserved. Withdrawn or hidden
+        activities are excluded by ``list_activities`` either way.
+        """
+        activities = self._store.list_activities()
+        authored = tuple(
+            item
+            for item in activities
+            if item.activity.id in self._published_activity_ids
+        )
+        curated = tuple(
+            item
+            for item in activities
+            if item.activity.id not in self._published_activity_ids
+        )
         return PracticeDashboardView(
             activities=tuple(
-                self._activity_summary(item) for item in self._store.list_activities()
+                self._activity_summary(item) for item in (*authored, *curated)
             )
         )
 
