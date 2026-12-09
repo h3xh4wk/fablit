@@ -269,4 +269,4 @@ The initial open questions were resolved through the UX-003 audit and implementa
 - **Scroll and focus:** use a shared HTMX focus/status policy; avoid a generic scroll-restoration script. Keep explicit, page-scoped scroll restoration for candidate and guide editing workflows.
 - **Shared vs page-specific work:** shared navigation state, focus/status handling, and error focus are implemented centrally; practice feedback, Pulse response continuity, guide reading, and guide-editor context use targeted page-specific behaviour.
 
-See [UX-003 §6](../../docs/ux/UX-003-whole-app-ux-audit.md#6-shared-pattern-decisions-recommended-by-this-audit), §7, and §8 for the rationale and verification record.
+See [UX-003 §6](../../docs/ux/UX-003-whole-app-ux-audit.md#6-shared-pattern-decisions-and-implementation-outcomes), §7, and §8 for the rationale and verification record.
