@@ -137,7 +137,12 @@ def test_mobile_practice_fields_reflect_without_sideways_scroll(
             page.locator("#response").fill("A short observation about contrast.")
             assert not _has_horizontal_overflow(page)
 
+            # The 12-row textarea can fill a narrow viewport, so the submit
+            # button is not guaranteed to be on screen before scrolling. The
+            # regression here is sideways overflow, so bring the action into
+            # view and check it is reachable, not that it was already visible.
             submit = page.get_by_role("button", name="I'm ready")
+            submit.scroll_into_view_if_needed()
             expect(submit).to_be_in_viewport()
             expect(submit).to_be_enabled()
         finally:
